@@ -11,6 +11,8 @@
   else root.Engine = factory();
 })(typeof self !== 'undefined' ? self : globalThis, function () {
   const MIN_SCORE = 70;
+  /* modes: strict = highest quality / fewest signals; balanced (default); active = more signals, lower quality */
+  const MODES = { strict: 70, balanced: 64, active: 58 };
   const sgn = x => (x > 0 ? 1 : x < 0 ? -1 : 0);
 
   function ema(a, n) { const k = 2 / (n + 1), o = []; let e = a[0]; for (let i = 0; i < a.length; i++) { e = i ? a[i] * k + e * (1 - k) : a[i]; o.push(e); } return o; }
@@ -75,7 +77,7 @@
     const { h4, h1, m, price, crypto, hour } = ctx, why = [], block = [];
     const word = d > 0 ? 'up' : 'down';
     let p4 = 0; if (sgn(h4.e20 - h4.e50) === d) p4 += 10; if (sgn(price - h4.e50) === d) p4 += 5; if (h4.st === d) p4 += 10;
-    if (sgn(h4.e20 - h4.e50) === -d) block.push('4H trend is against the trade'); else if (p4 >= 15) why.push('4H trend ' + word + ' (' + p4 + '/25)');
+    let counter = false; if (sgn(h4.e20 - h4.e50) === -d) { if (ctx.mode === 'strict') block.push('4H trend is against the trade'); else { counter = true; why.push('counter-4H-trend bounce (needs a higher score)'); } } else if (p4 >= 15) why.push('4H trend ' + word + ' (' + p4 + '/25)');
     let p1 = 0; if (sgn(h1.e20 - h1.e50) === d) p1 += 8; if (h1.st === d) p1 += 8; if (sgn(h1.slope) === d) p1 += 4;
     if (sgn(h1.e20 - h1.e50) === -d) block.push('1H trend is against the trade'); else if (p1 >= 12) why.push('1H structure ' + word + ' (' + p1 + '/20)');
     let p15 = 0; if (sgn(m.e20 - m.e50) === d) p15 += 6;
@@ -97,7 +99,7 @@
     const lv = levelsFor(d, price, h1, h4); let pr = 0;
     if (lv.rr >= 2) { pr = 5; why.push('clear path to 2R target'); } else if (lv.rr >= 1.5) pr = 3; else if (lv.rr >= 1.2) { pr = 1; why.push('limited room (' + lv.rr.toFixed(1) + 'R to next level)'); } else block.push('next level only ' + lv.rr.toFixed(1) + 'R away');
     const score = p4 + p1 + p15 + pm + pe + pv + ps + pr;
-    return { score, why, block, lv };
+    return { score, why, block, lv, counter };
   }
 
   function evaluate(o) {
@@ -109,23 +111,25 @@
     const price = +o.price; if (!(price > 0)) return none(['No live price']);
     const m = state(a15), h1 = state(a1), h4 = state(a4);
     if (!(h1.atr > 0)) return none(['Not enough history for ATR']);
-    const ctx = { h4, h1, m, price, crypto: !!o.crypto, hour: new Date(o.now || Date.now()).getUTCHours() };
+    const mode = MODES[o.mode] ? o.mode : 'balanced';
+    const ctx = { mode, h4, h1, m, price, crypto: !!o.crypto, hour: new Date(o.now || Date.now()).getUTCHours() };
     const L = scoreDir(1, ctx), S = scoreDir(-1, ctx);
-    const min = o.minScore || MIN_SCORE;
+    const min = o.minScore || MODES[mode];
     const best = L.score >= S.score ? { d: 1, r: L } : { d: -1, r: S };
-    const ok = best.r.block.length === 0 && best.r.score >= min;
-    const blockers = best.r.block.slice(); if (!ok && best.r.score < min) blockers.push('score ' + best.r.score + '/100, needs ' + min);
+    const need = min + (best.r.counter ? 5 : 0);
+    const ok = best.r.block.length === 0 && best.r.score >= need;
+    const blockers = best.r.block.slice(); if (!ok && best.r.score < need) blockers.push('score ' + best.r.score + '/100, needs ' + need + (best.r.counter ? ' (counter-trend)' : ''));
     const lvl = lv => ({ sl: lv.sl, tp: lv.tp, rr: lv.rr });
     const out = {
       direction: ok ? (best.d > 0 ? 'Long' : 'Short') : 'No Setup',
-      score: best.r.score, grade: ok ? (best.r.score >= 82 ? 'A' : 'B') : '',
+      score: best.r.score, grade: ok ? (best.r.score >= 82 ? 'A' : best.r.score >= 70 ? 'B' : 'C') : '',
       entry: price, atr: h1.atr, tf: '1H', reasons: best.r.why, blockers: ok ? [] : blockers,
-      lean: best.d > 0 ? 'bullish' : 'bearish', scores: { long: L.score, short: S.score },
+      lean: best.d > 0 ? 'bullish' : 'bearish', counter: !!best.r.counter, mode, scores: { long: L.score, short: S.score },
       levels: { Long: lvl(L.lv), Short: lvl(S.lv) }, bar: m.cs[m.n].t
     };
     if (ok) { const lv = best.r.lv; out.sl = lv.sl; out.tp = lv.tp; out.rr = lv.rr; }
     return out;
   }
 
-  return { evaluate, ema, rsi, atr, pivots, MIN_SCORE };
+  return { evaluate, ema, rsi, atr, pivots, MIN_SCORE, MODES };
 });

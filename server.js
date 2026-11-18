@@ -149,8 +149,9 @@ const SIG_ON = process.env.DISABLE_SIGNALS !== '1';
 const SCAN_MS = Math.max(20, +process.env.SIGNAL_SCAN_SEC || 60) * 1000;
 const COOLDOWN_MS = Math.max(0, +process.env.SIGNAL_COOLDOWN_MIN || 120) * 60000;
 const TTL_MS = Math.max(1, +process.env.SIGNAL_TTL_HOURS || 72) * 3600000;
-const MIN_SCORE = +process.env.SIGNAL_MIN_SCORE || Engine.MIN_SCORE;
-const SIGNALS_FILE = path.join(__dirname, 'signals.json');
+const MODE = Engine.MODES[process.env.SIGNAL_MODE] ? process.env.SIGNAL_MODE : 'balanced';
+const MIN_SCORE = +process.env.SIGNAL_MIN_SCORE || Engine.MODES[MODE];
+const SIGNALS_FILE = process.env.SIGNALS_FILE || path.join(__dirname, 'signals.json');
 let signals = [];
 try {
   const j = JSON.parse(fs.readFileSync(SIGNALS_FILE, 'utf8'));
@@ -202,7 +203,7 @@ async function flushNotifications() {
     }
   }
 }
-let scanBusy = false, scanInfo = { last: 0, err: '', scanned: 0 };
+let scanBusy = false, scanInfo = { last: 0, err: '', scanned: 0, pairs: {} };
 async function scanSignals() {
   if (scanBusy || !SIG_ON) return; scanBusy = true;
   try {
@@ -214,19 +215,21 @@ async function scanSignals() {
     }
     if (changed) saveSignals();
     const syms = Object.keys(ACTIVE_MAP).sort((a, b) => (ACTIVE_MAP[a][0] === 'binance' ? 0 : 1) - (ACTIVE_MAP[b][0] === 'binance' ? 0 : 1));
+    const pairs = {}; scanInfo.pairs = pairs;
     for (const sym of syms) {
       const crypto = ACTIVE_MAP[sym][0] === 'binance';
-      if (!crypto && !fxOpenNow()) continue;
-      if (signals.some(s => s.sym === sym && s.status === 'open')) continue;
+      if (!crypto && !fxOpenNow()) { pairs[sym] = 'market closed'; continue; }
+      if (signals.some(s => s.sym === sym && s.status === 'open')) { pairs[sym] = 'has an open signal'; continue; }
       const last = signals.filter(s => s.sym === sym && s.closed).sort((a, b) => b.closed - a.closed)[0];
-      if (last && Date.now() - last.closed < COOLDOWN_MS) continue;
-      const price = q[sym] && q[sym].price; if (!(price > 0)) continue;
+      if (last && Date.now() - last.closed < COOLDOWN_MS) { pairs[sym] = 'cooldown after last signal'; continue; }
+      const price = q[sym] && q[sym].price; if (!(price > 0)) { pairs[sym] = 'no live price'; continue; }
       let c15, c1, c4;
-      try { c15 = await series(sym, '15m'); c1 = await series(sym, '1H'); c4 = await series(sym, '4H'); } catch (e) { continue; }
-      const fresh = cache.get(sym + '|15m'); if (!fresh || Date.now() - fresh.t > 15 * 60000) continue;   /* never signal on stale data */
+      try { c15 = await series(sym, '15m'); c1 = await series(sym, '1H'); c4 = await series(sym, '4H'); } catch (e) { pairs[sym] = 'no candle data: ' + scrub(String(e.message || e)).slice(0, 80); continue; }
+      const fresh = cache.get(sym + '|15m'); if (!fresh || Date.now() - fresh.t > 15 * 60000) { pairs[sym] = 'candles are stale, skipped'; continue; }   /* never signal on stale data */
       scanned++;
-      const ev = Engine.evaluate({ sym, price, candles: { '15m': c15, '1H': c1, '4H': c4 }, crypto, now: Date.now(), minScore: MIN_SCORE });
-      if (ev.direction === 'No Setup') continue;
+      const ev = Engine.evaluate({ sym, price, candles: { '15m': c15, '1H': c1, '4H': c4 }, crypto, now: Date.now(), minScore: MIN_SCORE, mode: MODE });
+      if (ev.direction === 'No Setup') { pairs[sym] = 'no setup: score ' + ev.score + '/100 (' + ((ev.blockers || []).slice(0, 2).join('; ') || 'no clear setup') + ')'; continue; }
+      pairs[sym] = 'SIGNAL ' + ev.direction;
       signals.unshift({ id: 'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), sym, dir: ev.direction, entry: price, sl: ev.sl, tp: ev.tp, rr: +ev.rr.toFixed(2), score: ev.score, grade: ev.grade, reasons: ev.reasons.slice(0, 6), created: Date.now(), status: 'open', taken: null, notified: false, nfails: 0, mfe: 0, mae: 0 });
       saveSignals();
     }
@@ -290,14 +293,15 @@ http.createServer(async (req, res) => {
     }
     if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
     if (u.pathname === '/' || u.pathname === '/index.html') { const h = fs.readFileSync(INDEX); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' }); return res.end(h); }
+    if (u.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end('ok'); }
     if (u.pathname === '/engine.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); return res.end(fs.readFileSync(path.join(__dirname, 'engine.js'))); }
     if (!u.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (limited(ip)) return send(res, 429, { error: 'rate limit' });
-    if (u.pathname === '/api/health') return send(res, 200, { live: true, providers: { binance: USE_BINANCE, twelvedata: !!TD_KEY }, symbols: Object.keys(ACTIVE_MAP), rpm: RPM });
+    if (u.pathname === '/api/health') return send(res, 200, { live: true, providers: { binance: USE_BINANCE, twelvedata: !!TD_KEY }, symbols: Object.keys(ACTIVE_MAP), rpm: RPM, signalMode: MODE, minScore: MIN_SCORE });
     if (u.pathname === '/api/quotes') return send(res, 200, { quotes: await quotes(), t: Date.now() });
     if (u.pathname === '/api/signals') {
       const lim = Math.min(1000, Math.max(1, parseInt(u.searchParams.get('limit')) || 300));
-      return send(res, 200, { signals: signals.slice(0, lim), scan: { on: SIG_ON, last: scanInfo.last, everySec: SCAN_MS / 1000, err: scanInfo.err, telegram: tgOn(), tgOk: tgState.ok, tgErr: tgState.err, minScore: MIN_SCORE }, now: Date.now() });
+      return send(res, 200, { signals: signals.slice(0, lim), scan: { on: SIG_ON, last: scanInfo.last, everySec: SCAN_MS / 1000, err: scanInfo.err, telegram: tgOn(), tgOk: tgState.ok, tgErr: tgState.err, minScore: MIN_SCORE, mode: MODE, pairs: scanInfo.pairs }, now: Date.now() });
     }
     if (u.pathname === '/api/candles') {
       const sym = u.searchParams.get('symbol'), tf = u.searchParams.get('tf') || '1H', limit = Math.min(500, Math.max(1, parseInt(u.searchParams.get('limit')) || 320));
@@ -313,6 +317,6 @@ http.createServer(async (req, res) => {
   console.log('  Binance  :', USE_BINANCE ? 'on (' + BINANCE + ')' : 'off');
   console.log('  TwelveData:', TD_KEY ? `on (${RPM} req/min)` : 'off (set MARKET_DATA_API_KEY for gold/forex/indices)');
   console.log('  Symbols  :', Object.keys(ACTIVE_MAP).join(', ') || 'none');
-  console.log('  Signals  :', SIG_ON ? 'scanner on (every ' + SCAN_MS / 1000 + 's, min score ' + MIN_SCORE + ', Telegram ' + (tgOn() ? 'on' : 'off') + ')' : 'off', '|', signals.length, 'stored');
+  console.log('  Signals  :', SIG_ON ? 'scanner on (' + MODE + ' mode, every ' + SCAN_MS / 1000 + 's, min score ' + MIN_SCORE + ', Telegram ' + (tgOn() ? 'on' : 'off') + ')' : 'off', '|', signals.length, 'stored');
   console.log('  Alerts   :', alerts.filter(a => !a.triggered).length, 'pending,', alerts.length, 'total (15s Telegram watcher)');
 });
