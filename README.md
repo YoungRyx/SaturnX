@@ -22,6 +22,13 @@ Check the pill at the bottom-left of the page:
 - Signals use 4H bias + 1H structure + 15m trigger + momentum, extension, volatility, session and room-to-target checks. Anything that fails a hard check is "No Setup". This is rules-based analysis, not a guarantee of profit. Judge it by the signal history, and tune `SIGNAL_MIN_SCORE` from what you see there.
 - Chart: scroll wheel zooms, drag the price axis (right) or time axis (bottom) to stretch, drag the chart to pan both ways, double-click to reset, the gear button changes candle / background / grid colours.
 
+## Trading styles, instant scan and history (new)
+- **Three styles** (switch on the chart page, each has its own analysis): **Scalp** (1H trend, 15m structure, 5m entry, 1.5R target, needs a fresh 5m trigger and London/New York hours for forex), **Day** (4H trend, 1H structure, 15m entry, 2R target) and **Swing** (1D trend, 4H structure, 1H entry, 2.5R target, no session limit). The server scans all three 24/7.
+- **Scan button** on the chart: scans the current pair for all three styles right now. A valid setup is saved to history immediately and sent to Telegram once. "Scan all pairs" does the same for every pair.
+- **History is permanent.** Every signal is saved the moment it is created and is never deleted. An open signal stays drawn on the chart (entry, SL, TP) until TP or SL is hit; after that the chart keeps a result marker (TP +2R / SL -1R).
+- Open signals also have a long safety expiry (Scalp 24h, Day 72h, Swing 14 days) so one stuck trade cannot block a pair forever. Set `SIGNAL_TTL_HOURS=0` to turn expiry off completely.
+- Env: `SIGNAL_STYLES=scalp,day,swing` (which styles the server scans), `SIGNAL_MODE=strict|balanced|active`.
+
 ## Good to know
 - Free plans are limited (Twelve Data free = 8 requests/minute). The server caches, so the first load of gold/forex takes a while. On the free plan, forex/gold refresh every few minutes, not tick by tick. For faster data use a paid plan and set TWELVEDATA_RPM.
 - Indices (NAS100, US30, SPX500) and oil usually need a paid Twelve Data plan. Instruments your plan can't serve are hidden, never faked.
