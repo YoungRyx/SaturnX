@@ -26,7 +26,9 @@ try { if (process.env.SYMBOL_MAP) MAP = JSON.parse(process.env.SYMBOL_MAP); } ca
 const enabled = ([, [p]]) => (p === 'binance' && USE_BINANCE) || (p === 'twelve' && !!TD_KEY);
 const ACTIVE_MAP = Object.fromEntries(Object.entries(MAP).filter(enabled));
 const IV = { '1m': ['1m', '1min'], '5m': ['5m', '5min'], '15m': ['15m', '15min'], '30m': ['30m', '30min'], '1H': ['1h', '1h'], '4H': ['4h', '4h'], '1D': ['1d', '1day'] };
-const TD_TTL = { '1m': 30e3, '5m': 60e3, '15m': 90e3, '30m': 120e3, '1H': 180e3, '4H': 300e3, '1D': 900e3 };
+const TD_TTL = { '1m': 30e3, '5m': 75e3, '15m': 120e3, '30m': 180e3, '1H': 300e3, '4H': 900e3, '1D': 3600e3 };
+/* the scanner only trades these pairs; their Twelve Data requests jump the queue */
+const FOCUS = (process.env.SIGNAL_SYMBOLS || 'XAUUSD,NAS100').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
 const scrub = s => String(s).split(TD_KEY || '\u0000').join('***');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -54,23 +56,29 @@ function cached(key, ttl, fn) {
   return e.p;
 }
 /* Twelve Data rate-limit queue */
-let tdChain = Promise.resolve(), tdLast = 0;
-function tdGet(url) {
-  const run = async () => { const wait = Math.max(0, tdLast + 60000 / RPM - Date.now()); if (wait) await sleep(wait); tdLast = Date.now(); return getJSON(url); };
-  const p = tdChain.then(run); tdChain = p.catch(() => {}); return p;
-}
+const tdQ = []; let tdBusy = false, tdLast = 0;
+async function tdPump() { tdBusy = true; while (tdQ.length) { const j = tdQ.shift(); const wait = Math.max(0, tdLast + 60000 / RPM - Date.now()); if (wait) await sleep(wait); tdLast = Date.now(); getJSON(j.url).then(j.res, j.rej); } tdBusy = false; }
+function tdGet(url, hi) { return new Promise((res, rej) => { tdQ[hi ? 'unshift' : 'push']({ url, res, rej }); if (!tdBusy) tdPump(); }); }
 const clean = a => a.filter(c => c.t > 0 && c.o > 0 && c.h > 0 && c.l > 0 && c.c > 0).sort((x, y) => x.t - y.t);
 async function binanceCandles(sym, tf) {
   const j = await getJSON(`${BINANCE}/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${IV[tf][0]}&limit=500`);
   if (!Array.isArray(j)) throw new Error('unexpected Binance response');
   return clean(j.map(k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] })));
 }
-async function tdCandles(sym, tf) {
-  const j = await tdGet(`${TWELVE}/time_series?symbol=${encodeURIComponent(sym)}&interval=${IV[tf][1]}&outputsize=500&order=ASC&timezone=UTC&apikey=${encodeURIComponent(TD_KEY)}`);
+const tdAlt = { NDX: 'QQQ', DJI: 'DIA', SPX: 'SPY' }, tdBad = {}, tdProxy = sym => !!(tdAlt[sym] && tdBad[sym] && Date.now() - tdBad[sym] < 6 * 3600e3);
+async function tdFetch(sym, tf, hi, scale) {
+  const j = await tdGet(`${TWELVE}/time_series?symbol=${encodeURIComponent(sym)}&interval=${IV[tf][1]}&outputsize=500&order=ASC&timezone=UTC&apikey=${encodeURIComponent(TD_KEY)}`, hi);
   if (j.status === 'error' || !Array.isArray(j.values)) throw new Error(scrub(j.message || 'Twelve Data error'));
-  return clean(j.values.map(v => ({ t: Date.parse(String(v.datetime).replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: +(v.volume || 0) })));
+  return clean(j.values.map(v => ({ t: Date.parse(String(v.datetime).replace(' ', 'T') + 'Z'), o: +v.open * scale, h: +v.high * scale, l: +v.low * scale, c: +v.close * scale, v: +(v.volume || 0) })));
 }
-const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf) : tdCandles(s, tf)).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
+/* index symbols are paid-plan on Twelve Data: fall back to the ETF proxy (QQQ for the Nasdaq-100). NAS_PROXY_SCALE (e.g. 41) converts ETF price to index points */
+async function tdCandles(sym, tf, hi) {
+  const sc = +process.env.NAS_PROXY_SCALE > 0 ? +process.env.NAS_PROXY_SCALE : 1;
+  if (tdProxy(sym)) return tdFetch(tdAlt[sym], tf, hi, sym === 'NDX' ? sc : 1);
+  try { return await tdFetch(sym, tf, hi, 1); }
+  catch (e) { if (tdAlt[sym] && !/timeout|credit|limit|minute/i.test(e.message)) { tdBad[sym] = Date.now(); return tdFetch(tdAlt[sym], tf, hi, sym === 'NDX' ? sc : 1); } throw e; }
+}
+const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf) : tdCandles(s, tf, FOCUS.includes(sym))).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
 async function quotes() {
   const out = {}, bs = Object.entries(ACTIVE_MAP).filter(([, [p]]) => p === 'binance');
   if (bs.length) {
@@ -210,20 +218,35 @@ async function flushNotifications() {
   }
 }
 let scanBusy = false, scanInfo = { last: 0, err: '', scanned: 0, pairs: {} };
-const STALE = { '5m': 15, '15m': 15, '1H': 90, '4H': 300 };
+const STALE = { '5m': 25, '15m': 50, '1H': 150, '4H': 480 };   // minutes since the trigger candle opened
 async function lockScan() { const t = Date.now(); while (scanBusy) { if (Date.now() - t > 90000) throw new Error('scanner busy, try again in a moment'); await sleep(250); } scanBusy = true; }
+const usOpenNow = () => { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date()), g = k => p.find(x => x.type === k).value, m = (+g('hour') % 24) * 60 + +g('minute'); return !['Sat', 'Sun'].includes(g('weekday')) && m >= 570 && m < 960; };
 /* evaluate one pair for one trading style (never signals on stale data) */
 async function evalSignal(sym, style, q) {
   const cfg = Engine.STYLES[style], crypto = ACTIVE_MAP[sym][0] === 'binance', out = { sym, style, state: '', note: '' };
-  if (!crypto && !fxOpenNow()) return Object.assign(out, { state: 'closed', note: 'market closed' });
-  const price = q[sym] && q[sym].price; if (!(price > 0)) return Object.assign(out, { state: 'error', note: 'no live price' });
+  if (!crypto && !(tdProxy(ACTIVE_MAP[sym][1]) ? usOpenNow() : fxOpenNow())) return Object.assign(out, { state: 'closed', note: 'market closed' });
   const c = {};
   try { for (const tf of [cfg.tfs.trigger, cfg.tfs.structure, cfg.tfs.bias]) c[tf] = await series(sym, tf); }
   catch (e) { return Object.assign(out, { state: 'error', note: 'no candle data: ' + scrub(String(e.message || e)).slice(0, 80) }); }
-  const fresh = cache.get(sym + '|' + cfg.tfs.trigger);
-  if (!fresh || Date.now() - fresh.t > (STALE[cfg.tfs.trigger] || 15) * 60000) return Object.assign(out, { state: 'error', note: 'candles are stale, skipped' });
+  const tr = c[cfg.tfs.trigger], lc = tr[tr.length - 1];
+  if (!crypto && Date.now() - lc.t > (STALE[cfg.tfs.trigger] || 25) * 60000) return Object.assign(out, { state: 'error', note: 'candles are stale (last ' + Math.round((Date.now() - lc.t) / 60000) + ' min ago), skipped' });
+  const price = crypto && q[sym] && q[sym].price > 0 ? q[sym].price : lc.c;
+  if (!(price > 0)) return Object.assign(out, { state: 'error', note: 'no live price' });
   const ev = Engine.evaluate({ sym, price, candles: c, crypto, now: Date.now(), minScore: MIN_SCORE, mode: MODE, style });
   return Object.assign(out, { ev, price, state: ev.direction === 'No Setup' ? 'none' : 'signal' });
+}
+/* one signal per pair: evaluate every style, keep only the strongest setup */
+async function pickForSym(sym, q, styles) {
+  const rows = []; for (const st of styles) rows.push(await evalSignal(sym, st, q));
+  const best = rows.filter(r => r.state === 'signal').sort((x, y) => y.ev.score - x.ev.score || y.ev.rr - x.ev.rr)[0] || null;
+  return { rows, best };
+}
+function holdOff(sym, dir) {
+  const last = signals.filter(s => s.sym === sym && s.closed).sort((x, y) => y.closed - x.closed)[0]; if (!last) return '';
+  const env = process.env.SIGNAL_COOLDOWN_MIN, base = env !== undefined && env !== '' ? Math.max(0, +env || 0) * 60000 : 45 * 60000, age = Date.now() - last.closed;
+  if (age < base) return 'cooldown after the last signal';
+  if (last.status === 'sl' && last.dir === dir && age < 4 * 3600e3) return 'same direction just hit SL, waiting for a new level';
+  return '';
 }
 /* every signal is stored immediately and is never deleted (history is permanent) */
 function openSignal(r, source) {
@@ -240,22 +263,26 @@ async function stepOpenSignals(q) {
   }
   if (changed) saveSignals();
 }
-const pairOrder = () => Object.keys(ACTIVE_MAP).sort((a, b) => (ACTIVE_MAP[a][0] === 'binance' ? 0 : 1) - (ACTIVE_MAP[b][0] === 'binance' ? 0 : 1));
+const pairOrder = () => FOCUS.filter(k => ACTIVE_MAP[k]);
 async function scanSignals() {
   if (scanBusy || !SIG_ON) return; scanBusy = true;
   try {
     const q = await quotes(); let scanned = 0;
     await stepOpenSignals(q);
     const pairs = {}; scanInfo.pairs = pairs;
-    for (const style of SCAN_STYLES) for (const sym of pairOrder()) {
-      const key = sym + ' · ' + Engine.STYLES[style].label;
-      if (signals.some(s => s.sym === sym && styleOf(s) === style && s.status === 'open')) { pairs[key] = 'has an open signal'; continue; }
-      const last = signals.filter(s => s.sym === sym && styleOf(s) === style && s.closed).sort((a, b) => b.closed - a.closed)[0];
-      if (last && Date.now() - last.closed < cdMs(style)) { pairs[key] = 'cooldown after last signal'; continue; }
-      const r = await evalSignal(sym, style, q);
-      if (r.state === 'signal') { openSignal(r); pairs[key] = 'SIGNAL ' + r.ev.direction; scanned++; }
-      else if (r.state === 'none') { pairs[key] = 'no setup: score ' + r.ev.score + '/100 (' + ((r.ev.blockers || []).slice(0, 2).join('; ') || 'no clear setup') + ')'; scanned++; }
-      else pairs[key] = r.note;
+    for (const sym of pairOrder()) {
+      const open = signals.find(x => x.sym === sym && x.status === 'open');
+      if (open) { pairs[sym] = 'has an open ' + open.dir + ' signal'; continue; }
+      const { rows, best } = await pickForSym(sym, q, SCAN_STYLES);
+      if (best) {
+        const hold = holdOff(sym, best.ev.direction);
+        if (hold) pairs[sym] = hold; else { openSignal(best); pairs[sym] = 'SIGNAL ' + best.ev.direction + ' (' + Engine.STYLES[best.style].label + ')'; }
+        scanned++;
+      } else {
+        const ev = rows.filter(r => r.ev).sort((x, y) => y.ev.score - x.ev.score)[0];
+        if (ev) { pairs[sym] = 'no setup: score ' + ev.ev.score + '/100 (' + ((ev.ev.blockers || []).slice(0, 2).join('; ') || 'no clear setup') + ')'; scanned++; }
+        else pairs[sym] = (rows[0] && rows[0].note) || 'no data';
+      }
     }
     scanInfo.scanned = scanned; scanInfo.err = '';
     await flushNotifications();
@@ -297,14 +324,17 @@ http.createServer(async (req, res) => {
       const t0 = Date.now(), results = []; let partial = false;
       try {
         const q = await quotes(); await stepOpenSignals(q);
-        outer: for (const sym of syms) for (const style of styles) {
+        outer: for (const sym of syms) {
           if (Date.now() - t0 > 45000) { partial = true; break outer; }
-          const r = await evalSignal(sym, style, q), row = { sym, style, label: Engine.STYLES[style].label, state: r.state, note: r.note || '' };
-          if (r.ev) Object.assign(row, { direction: r.ev.direction, score: r.ev.score, grade: r.ev.grade, entry: r.price, sl: r.ev.sl, tp: r.ev.tp, rr: r.ev.rr, reasons: r.ev.reasons, blockers: r.ev.blockers, lean: r.ev.lean, levels: r.ev.levels, scores: r.ev.scores });
-          const open = signals.find(s => s.sym === sym && styleOf(s) === style && s.status === 'open');
-          if (open) { row.state = 'open'; row.id = open.id; row.open = { dir: open.dir, entry: open.entry, sl: open.sl, tp: open.tp }; row.note = 'already has an open signal'; }
-          else if (r.state === 'signal') { const sg = openSignal(r, 'scan'); row.id = sg.id; row.created = true; }
-          results.push(row);
+          const { rows, best } = await pickForSym(sym, q, styles), open = signals.find(x => x.sym === sym && x.status === 'open');
+          for (const r of rows) {
+            const row = { sym, style: r.style, label: Engine.STYLES[r.style].label, state: r.state, note: r.note || '' };
+            if (r.ev) Object.assign(row, { direction: r.ev.direction, score: r.ev.score, grade: r.ev.grade, entry: r.price, sl: r.ev.sl, tp: r.ev.tp, rr: r.ev.rr, reasons: r.ev.reasons, blockers: r.ev.blockers, lean: r.ev.lean, levels: r.ev.levels, scores: r.ev.scores });
+            if (open) { row.state = 'open'; row.id = open.id; row.open = { dir: open.dir, entry: open.entry, sl: open.sl, tp: open.tp }; row.note = 'this pair already has an open signal (one signal per pair)'; }
+            else if (r.state === 'signal' && r === best) { const sg = openSignal(r, 'scan'); row.id = sg.id; row.created = true; }
+            else if (r.state === 'signal') { row.state = 'none'; row.blockers = ['not opened: the ' + Engine.STYLES[best.style].label + ' setup on this pair is stronger (one signal per pair)']; }
+            results.push(row);
+          }
         }
         if (results.some(x => x.created)) await flushNotifications();
       } catch (e) { return send(res, 502, { error: scrub(e.message || 'scan failed') }); }
