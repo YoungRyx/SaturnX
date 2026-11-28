@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SATURN — Market Intelligence for Modern Traders</title>
 <meta name="description" content="SATURN provides market analysis tools, technical indicators, trading dashboards, risk tools, and educational resources.">
-<meta name="theme-color" content="#06070d">
+<meta name="theme-color" content="#050505">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Pixelify+Sans:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#06070d;--bg2:#0a0c18;--card:#0d1020;--card2:#131735;--line:rgba(148,163,205,.13);--line2:rgba(148,163,205,.26);--tx:#eef0fa;--tx2:#a9b0ca;--tx3:#8088aa;--vio:#8b5cf6;--vio2:#a78bfa;--cy:#22d3ee;--up:#22c55e;--dn:#ef4444;--warn:#f59e0b;--grid:rgba(148,163,205,.045);--r:16px;--sh:0 20px 60px -20px rgba(0,0,0,.6);--fs:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 :root[data-theme="light"]{--bg:#f4f5fb;--bg2:#eceef8;--card:#fff;--card2:#f6f7fd;--line:rgba(30,40,100,.12);--line2:rgba(30,40,100,.24);--tx:#0b1020;--tx2:#454d72;--tx3:#5c6488;--vio:#7c3aed;--vio2:#6d28d9;--cy:#0891b2;--up:#15803d;--dn:#dc2626;--grid:rgba(30,40,100,.05);--sh:0 20px 50px -25px rgba(30,40,100,.3)}
@@ -162,6 +162,41 @@ input:focus,select:focus,textarea:focus{border-color:var(--vio2);box-shadow:0 0 
 .seg.stl button.on{background:var(--cy,#22d3ee);color:#06202a}
 .scanp{display:none;position:absolute;top:8px;right:12px;z-index:31;width:400px;max-width:calc(100% - 24px);max-height:calc(100% - 16px);overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:12px;box-shadow:0 12px 34px rgba(0,0,0,.35);font-size:12px;color:var(--tx2)}.scanp.on{display:block}
 .sc-card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}.sc-h{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}.sc-h .pill{margin-left:auto}.sc-lv{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0}.sc-why{margin:4px 0 6px 16px;padding:0}.sc-f{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sc-body .sg-t{font-size:12px}
+/* ---- scrolling: the chart page grows with its content instead of clipping the trade panel ---- */
+.term.full{height:auto!important;min-height:0!important;overflow:visible}
+.term.full .cvh{height:clamp(420px,64vh,680px)}
+.dbody,.dmain{overflow:visible}html,body{height:auto;overflow-y:auto}
+.term.fsx{overflow:auto}
+/* ---- dark theme (black, thin dashed rules, pixel headings, outline buttons) ---- */
+:root[data-theme="dark"]{color-scheme:dark;--bg:#050505;--bg2:#080808;--card:#0a0a0a;--card2:#111;--line:rgba(255,255,255,.11);--line2:rgba(255,255,255,.24);--tx:#f4f4f4;--tx2:#a8a8a8;--tx3:#7c7c7c;--vio:#f4f4f4;--vio2:#d0d0d0;--cy:#bdbdbd;--up:#3ddc97;--dn:#ff5d6c;--warn:#f0b34a;--grid:rgba(255,255,255,.04);--r:4px;--sh:none;--px:'Pixelify Sans','Courier New',monospace}
+:root[data-theme="dark"] body{background:#050505}
+:root[data-theme="dark"] h1,:root[data-theme="dark"] h2,:root[data-theme="dark"] .dhead h1,:root[data-theme="dark"] .boot-in h2,:root[data-theme="dark"] .logo,:root[data-theme="dark"] .brand{font-family:var(--px);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .term,:root[data-theme="dark"] .mini,:root[data-theme="dark"] .sc-card,:root[data-theme="dark"] .scanp,:root[data-theme="dark"] .cset,:root[data-theme="dark"] .hp,:root[data-theme="dark"] .ind-c{border-radius:4px;box-shadow:none;background-image:none}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .term,:root[data-theme="dark"] .sc-card{border:1px dashed var(--line2)}
+:root[data-theme="dark"] .side{border-right:1px dashed var(--line2);background:#050505}
+:root[data-theme="dark"] .side-f,:root[data-theme="dark"] .trade,:root[data-theme="dark"] .tools,:root[data-theme="dark"] .ch{border-color:var(--line2);border-style:dashed}
+:root[data-theme="dark"] .btn{border-radius:2px;background:transparent;color:var(--tx);border:1px solid var(--line2);text-transform:uppercase;letter-spacing:.08em;font-size:12px;box-shadow:none}
+:root[data-theme="dark"] .btn:hover{background:#fff;color:#000;border-color:#fff;transform:none}
+:root[data-theme="dark"] .btn.ghost{border-color:var(--line2)}
+:root[data-theme="dark"] .btnchip.on,:root[data-theme="dark"] .tog button.on,:root[data-theme="dark"] .tf.on,:root[data-theme="dark"] .seg button.on,:root[data-theme="dark"] .sc-auto,:root[data-theme="dark"] .skip:focus{background:#f4f4f4;color:#000;border-color:#f4f4f4}
+:root[data-theme="dark"] .seg.stl button.on{background:#f4f4f4;color:#000}
+:root[data-theme="dark"] .seg,:root[data-theme="dark"] .tog,:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{border-radius:2px}
+:root[data-theme="dark"] .boot{background:#050505}:root[data-theme="dark"] .boot-bar .fill{background:#f4f4f4}
+:root[data-theme="dark"] .boot-bar .fill{background:#f4f4f4;border-radius:0}:root[data-theme="dark"] .boot-bar{border-radius:0}
+:root[data-theme="dark"] .sg-t th{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:600}
+:root[data-theme="dark"] .sg-t td,:root[data-theme="dark"] .sg-t th{border-bottom:1px dashed var(--line)}
+:root[data-theme="dark"] #livebar{border-radius:2px;background:#0a0a0a}
+:root[data-theme="dark"] .pill,:root[data-theme="dark"] .tag{border-radius:2px;text-transform:uppercase;letter-spacing:.07em}
+:root[data-theme="dark"] .hero .orbit,:root[data-theme="dark"] .orbit{opacity:.25;filter:grayscale(1)}
+:root[data-theme="dark"] .grad,:root[data-theme="dark"] [class*="grad"]{background:none;-webkit-text-fill-color:currentColor;color:var(--tx)}
+:root[data-theme="dark"] .nav.stuck,:root[data-theme="dark"] .top{background:rgba(5,5,5,.92);border-bottom:1px dashed var(--line2)}
+:root[data-theme="dark"] .btn.ghost{background:transparent}
+:root[data-theme="dark"] .tag.dn{background:rgba(255,93,108,.12)}
+:root[data-theme="dark"] .tag.up{background:rgba(61,220,151,.12)}
+:root[data-theme="dark"] .side nav a.on{background:transparent;color:#fff;box-shadow:none;border:1px solid var(--line2);border-radius:2px}
+:root[data-theme="dark"] .side nav a:hover{background:rgba(255,255,255,.05)}
+:root[data-theme="dark"] .tools{border-style:solid}
+:root[data-theme="dark"] .mini:hover{border-color:#fff}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs></svg>
 <a class="skip" href="#view">Skip to content</a>
@@ -301,10 +336,10 @@ async function liveBoot(){
  const first=syms.filter(s=>BY[s].cat==='Crypto'),need=first.length?first:syms.slice(0,1),ok=[],bad=[];let done=0;
  await Promise.all(need.map(s=>Promise.race([loadCandles(s,'1H'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))]).then(()=>ok.push(s)).catch(e=>bad.push([s,e.message])).finally(()=>{done++;bootSet(done,need.length,'Loading charts…',false)})));
  if(!ok.length&&!Object.keys(qj).length){LIVE=false;LIVE_ERR=bad.length?bad[0][1]:'no data returned';MD=new DemoMarketDataProvider();bootDone();return false}
- INSTR.splice(0,INSTR.length,...ALL.filter(i=>syms.includes(i.s)));
+ const FOC=['XAUUSD','NAS100'],rk=x=>{const k=FOC.indexOf(x.s);return k<0?9:k};INSTR.splice(0,INSTR.length,...ALL.filter(i=>syms.includes(i.s)).sort((x,y)=>rk(x)-rk(y)));
  ALL.forEach(i=>{const c=CC[i.s+'|1H'],x=qj[i.s],qp=x&&x.price>0?x.price:0;Q[i.s]=c&&c.length>1?{price:qp||c[c.length-1].c,ref:c[Math.max(0,c.length-25)].c,spark:c.slice(-48).map(y=>y.c)}:qp?{price:qp,ref:qp,spark:[qp,qp]}:{price:i.p,ref:i.p,spark:[i.p,i.p],dead:true}});
  MISSING=[];MD=new LiveMarketDataProvider();LSTAT={ok:true,t:Date.now(),ms:0};
- bgLoadCandles(syms.filter(s=>!(CC[s+'|1H']&&CC[s+'|1H'].length>1)));
+ bgLoadCandles(syms.filter(s=>!(CC[s+'|1H']&&CC[s+'|1H'].length>1)).sort((x,y)=>rk(BY[x])-rk(BY[y])));
  return true}
 async function bgLoadCandles(list){for(const s of list){try{await Promise.race([loadCandles(s,'1H'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),70000))]);const c=CC[s+'|1H'];if(c&&c.length>1&&Q[s]){Q[s].ref=c[Math.max(0,c.length-25)].c;Q[s].spark=c.slice(-48).map(y=>y.c);if(!(Q[s].price>0))Q[s].price=c[c.length-1].c;delete Q[s].dead}}catch(e){if(!MISSING.some(m=>m[0]===s))MISSING.push([s,e.message])}}try{paintQuotes()}catch(e){}}
 const provLabel=()=>{const p=(LIVEINFO&&LIVEINFO.providers)||{},a=[];if(p.binance)a.push('Binance');if(p.twelvedata)a.push('Twelve Data');return a.join(' + ')||'provider'};
