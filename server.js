@@ -292,7 +292,7 @@ async function scanSignals() {
 if (SIG_ON) { setInterval(scanSignals, SCAN_MS); setTimeout(scanSignals, 4000); }
 
 /* http */
-const hits = new Map();
+const hits = new Map(), admTry = new Map();
 const limited = ip => { const n = Date.now(), h = hits.get(ip); if (!h || n > h.r) { hits.set(ip, { n: 1, r: n + 60000 }); return false; } return ++h.n > 400; };
 setInterval(() => { const n = Date.now(); for (const [k, v] of hits) if (n > v.r) hits.delete(k); }, 60000).unref();
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
@@ -301,6 +301,18 @@ const INDEX = path.join(__dirname, 'public', 'index.html');
 http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x'), ip = req.socket.remoteAddress || '?';
+    if (req.method === 'POST' && u.pathname === '/api/admin/login') {
+      const AU = process.env.ADMIN_USER, AP = process.env.ADMIN_PASS;
+      if (!AU || !AP) return send(res, 503, { error: 'Admin login is not configured on the server (set ADMIN_USER and ADMIN_PASS).' });
+      const st = admTry.get(ip) || { n: 0, until: 0 };
+      if (Date.now() < st.until) return send(res, 429, { error: 'Too many attempts. Try again in ' + Math.ceil((st.until - Date.now()) / 1000) + 's.' });
+      let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1024) return send(res, 413, { error: 'payload too large' }); }
+      let b = {}; try { b = JSON.parse(raw || '{}'); } catch (e) { /* bad json */ }
+      const eq = (x, y) => { const m = Buffer.from(String(x)), n = Buffer.from(String(y)); return m.length === n.length && require('crypto').timingSafeEqual(m, n); };
+      const good = eq(String(b.user || '').trim().toLowerCase(), AU.trim().toLowerCase()) & eq(b.pass || '', AP);
+      if (!good) { st.n++; if (st.n >= 5) { st.until = Date.now() + 60000; st.n = 0; } admTry.set(ip, st); return send(res, 401, { ok: false, error: 'Invalid username or password.' }); }
+      admTry.delete(ip); return send(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && u.pathname === '/api/signals/mark') {
       if (limited(ip)) return send(res, 429, { error: 'rate limit' });
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1024) return send(res, 413, { error: 'payload too large' }); }
