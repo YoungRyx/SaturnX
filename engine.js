@@ -122,7 +122,7 @@
      Trade = storyline (higher-TF structure) + fresh level in that direction + lower-TF rejection (sweep / engulf / pin),
      stop beyond the sweep, target = next fresh level, and a fresh level closer than the minimum R:R blocks the trade. */
   const TFMS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1H': 36e5, '4H': 144e5, '1D': 864e5 };
-  const FLOOR = { scalp: 1.3, day: 1.6, swing: 2 }, CAP = { scalp: 2.2, day: 3, swing: 4 };
+  const MINRISK = { scalp: 0.5, day: 0.8, swing: 0.8 }, FLOOR = { scalp: 1.3, day: 1.6, swing: 2 }, CAP = { scalp: 2.2, day: 3, swing: 4 };
   function closeSwings(cs) {
     const out = [];
     for (let i = 2; i < cs.length - 2; i++) {
@@ -206,8 +206,9 @@
       if (!cw.length) block.push('no rejection yet at ' + nf(L.p) + ' (waiting for sweep / engulfing)');
       sc += Math.min(25, conf); why.push(...cw);
       const ext = d > 0 ? Math.min(L.p, sweepExt === null ? L.p : sweepExt, ...recent.map(k => k.l)) : Math.max(L.p, sweepExt === null ? L.p : sweepExt, ...recent.map(k => k.h));
-      let sl = d > 0 ? ext - 0.2 * a : ext + 0.2 * a, risk = Math.abs(p - sl);
-      if (risk < 0.4 * a) { risk = 0.4 * a; sl = d > 0 ? p - risk : p + risk; }
+      let sl = d > 0 ? ext - 0.3 * a : ext + 0.3 * a, risk = Math.abs(p - sl);
+      const minR = (MINRISK[x.style] || 0.8) * a;   // a stop tighter than normal noise just gets wicked out
+      if (risk < minR) { risk = minR; sl = d > 0 ? p - risk : p + risk; }
       if (risk > 2 * a) block.push('stop would be ' + (risk / a).toFixed(1) + ' ATR wide: price already left the level');
       const t = x.levels.filter(M => M.type === opp && M.fresh && (d > 0 ? M.p > p : M.p < p)).sort((u, v) => d > 0 ? u.p - v.p : v.p - u.p)[0];
       let tp, rr;
@@ -223,6 +224,89 @@
     return { score: Math.round(sp * 0.6), why: sWhy, block: b, lv: { sl: d > 0 ? p - 1.2 * a : p + 1.2 * a, tp: d > 0 ? p + cfg.tpR * 1.2 * a : p - cfg.tpR * 1.2 * a, rr: cfg.tpR } };
   }
   function nf(v) { return Math.abs(v) >= 100 ? v.toFixed(2) : v.toFixed(4); }
+  /* ===== Liquidity Compass DOL (draw on liquidity): port of the LiquidityCompass Pine indicator =====
+     Levels: PDH/PDL, NDOG/NWOG gaps, Asia/London session highs and lows, higher-TF fair value gaps, equal highs/lows.
+     Levels are removed once price trades through them. Each remaining level is scored (depth, timeframe bias, flow,
+     proximity, clear path, confluence) and given a probability of touch (Brownian motion with drift); the best one is the target. */
+  const DOL_TF = { scalp: ['15m', '1H', '4H'], day: ['1H', '4H', '1D'], swing: ['4H', '1D', '1D'] };
+  const DOL_H = { scalp: 48, day: 96, swing: 192 };
+  function ncdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; }
+  function potOf(p, c, mu, sig, T) {
+    if (!(sig > 0)) return 0;
+    const d = Math.abs(Math.log(p / c)), m = p > c ? mu : -mu, sd = sig * Math.sqrt(T), a = (m * T - d) / sd, b = (-m * T - d) / sd, ex = Math.min(2 * m * d / (sig * sig), 30);
+    return Math.max(0, Math.min(1, ncdf(a) + Math.exp(ex) * ncdf(b)));
+  }
+  let nyFmt = null;
+  const nyHour = t => { try { nyFmt = nyFmt || new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }); return +nyFmt.format(t) % 24; } catch (e) { return (new Date(t).getUTCHours() + 19) % 24; } };
+  function dol(o) {
+    const style = DOL_TF[o.style] ? o.style : 'day', tfs = DOL_TF[style], C = o.candles || {}, base = C[tfs[0]];
+    if (!base || base.length < 120) return null;
+    const cs = base.slice(0, -1), n = cs.length, a = atr(cs).pop(); if (!(a > 0)) return null;
+    const price = +o.price > 0 ? +o.price : cs[n - 1].c, lv = [];
+    const idxAt = t => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (cs[m].t >= t) hi = m; else lo = m + 1; } return lo; };
+    const push = (p, lo, hi, type, w, t) => { if (p > 0) lv.push({ p, lo, hi, type, w, t, b: idxAt(t) }); };
+    const D = C['1D'] && C['1D'].length > 5 ? C['1D'].slice(0, -1).concat(C['1D'].slice(-1)) : null;
+    if (D) for (let k = 1; k < D.length; k++) {
+      push(D[k - 1].h, D[k - 1].h, D[k - 1].h, 'PDH', 22, D[k].t); push(D[k - 1].l, D[k - 1].l, D[k - 1].l, 'PDL', 22, D[k].t);
+      const g = Math.abs(D[k].o - D[k - 1].c);
+      if (g > 0.1 * a) { const lo = Math.min(D[k].o, D[k - 1].c), hi = Math.max(D[k].o, D[k - 1].c), wk = D[k].t - D[k - 1].t > 1.5 * 864e5; push((lo + hi) / 2, lo, hi, wk ? 'NWOG' : 'NDOG', wk ? 14 : 10, D[k].t); }
+    }
+    if ((TFMS[tfs[0]] || 36e5) <= 144e5) {   // sessions (New York time): Asia 20-24, London 02-05
+      let aH = null, aL = null, lH = null, lL = null, inA = false, inL = false;
+      for (let i = 0; i < n; i++) {
+        const h = nyHour(cs[i].t), A = h >= 20, L = h >= 2 && h < 5, x = cs[i];
+        if (A) { aH = inA ? Math.max(aH, x.h) : x.h; aL = inA ? Math.min(aL, x.l) : x.l; } else if (inA && aH !== null) { push(aH, aH, aH, 'ASIA H', 16, x.t); push(aL, aL, aL, 'ASIA L', 16, x.t); aH = aL = null; }
+        if (L) { lH = inL ? Math.max(lH, x.h) : x.h; lL = inL ? Math.min(lL, x.l) : x.l; } else if (inL && lH !== null) { push(lH, lH, lH, 'LON H', 16, x.t); push(lL, lL, lL, 'LON L', 16, x.t); lH = lL = null; }
+        inA = A; inL = L;
+      }
+    }
+    const W = [8, 11, 14], lab = tfs.map(t => t);
+    tfs.forEach((tf, q) => {
+      const H = C[tf]; if (!H || H.length < 20 || (q === 2 && tfs[2] === tfs[1])) return; const hs = H.slice(0, -1), ha = atr(hs), ms = TFMS[tf] || 36e5;
+      for (let j = 2; j < hs.length; j++) {
+        const at = ha[j]; if (!(at > 0)) continue;
+        if (hs[j].l > hs[j - 2].h && hs[j].l - hs[j - 2].h > 0.3 * at) push((hs[j - 2].h + hs[j].l) / 2, hs[j - 2].h, hs[j].l, 'FVG ' + lab[q], W[q], hs[j].t + ms);
+        if (hs[j].h < hs[j - 2].l && hs[j - 2].l - hs[j].h > 0.3 * at) push((hs[j].h + hs[j - 2].l) / 2, hs[j].h, hs[j - 2].l, 'FVG ' + lab[q], W[q], hs[j].t + ms);
+      }
+    });
+    const L5 = 5, hiP = [], loP = [];
+    for (let i = L5; i < n - L5; i++) {
+      let ph = true, pl = true;
+      for (let k = i - L5; k <= i + L5; k++) { if (k === i) continue; if (cs[k].h >= cs[i].h) ph = false; if (cs[k].l <= cs[i].l) pl = false; }
+      const conf = i + L5;
+      for (const arr of [hiP, loP]) for (let u = arr.length - 1; u >= 0; u--) { const v = arr[u]; const brk = arr === hiP ? cs[conf].h > v.p && conf > v.i + L5 : cs[conf].l < v.p && conf > v.i + L5; if (brk) arr.splice(u, 1); }
+      if (ph) { for (const v of hiP) if (Math.abs(cs[i].h - v.p) <= 0.1 * a) { const p = Math.max(cs[i].h, v.p); push(p, p, p, 'EQH', 18, cs[i].t); } hiP.push({ p: cs[i].h, i }); if (hiP.length > 8) hiP.shift(); }
+      if (pl) { for (const v of loP) if (Math.abs(cs[i].l - v.p) <= 0.1 * a) { const p = Math.min(cs[i].l, v.p); push(p, p, p, 'EQL', 18, cs[i].t); } loP.push({ p: cs[i].l, i }); if (loP.length > 8) loP.shift(); }
+    }
+    lv.sort((x, y) => x.t - y.t);
+    let keep = [];
+    for (const L of lv) {
+      if (keep.some(K => K.type === L.type && Math.abs(K.p - L.p) <= 0.05 * a)) continue;
+      let hit = false; for (let i = L.b + 1; i < n && !hit; i++) if (cs[i].l <= L.p && cs[i].h >= L.p) hit = true;
+      if (!hit) keep.push(L);
+    }
+    keep = keep.slice(-80);
+    const bias = tfs.reduce((s, tf) => { const H = C[tf]; if (!H || H.length < 60) return s; const hs = H.slice(0, -1), e = ema(hs.map(x => x.c), 50); return s + (hs[hs.length - 1].c > e[e.length - 1] ? 1 : -1); }, 0);
+    const lr = []; for (let i = 1; i < n; i++) lr.push(Math.log(cs[i].c / cs[i - 1].c));
+    const mean = x => x.reduce((s, v) => s + v, 0) / x.length, l100 = lr.slice(-100), m100 = mean(l100), sig = Math.sqrt(mean(l100.map(v => (v - m100) ** 2))), mu = mean(lr.slice(-30)) * 0.5;
+    const flow = Math.max(-1, Math.min(1, ((price - cs[Math.max(0, n - 11)].c) / a) / 3)), T = DOL_H[style], maxD = 30, minPot = 30, minConv = 35, prev = o.prev;
+    const sc = keep.map((L, i) => {
+      const dist = Math.abs(L.p - price) / a, up = L.p > price, isCur = prev && prev.type === L.type && Math.abs(prev.p - L.p) <= 0.05 * a;
+      if (dist > maxD || dist < (isCur ? 0 : 0.3)) return null;
+      let nb = 0, cf = 0;
+      keep.forEach((Q, j) => { if (j === i) return; if ((up && Q.p > price && Q.p < L.p - 0.4 * a) || (!up && Q.p < price && Q.p > L.p + 0.4 * a)) nb++; if (Math.abs(Q.p - L.p) <= 0.4 * a) cf++; });
+      const raw = L.w + 20 * (up ? bias : -bias) / 3 + 15 * (up ? flow : -flow) + 20 * Math.exp(-dist / 10) + (20 - Math.min(20, 4 * nb)) + Math.min(15, 5 * cf);
+      const conv = Math.max(0, Math.min(100, raw / 115 * 100)), pt = potOf(L.p, price, mu, sig, T) * 100;
+      return { p: L.p, lo: L.lo, hi: L.hi, type: L.type, up, dist, conv, pot: pt, isCur, ok: pt >= minPot && conv >= minConv, okL: pt >= minPot * 0.7 && conv >= minConv * 0.7, rank: conv * 0.6 + pt * 0.4 };
+    }).filter(Boolean);
+    let best = sc.filter(x => x.ok).sort((x, y) => y.rank - x.rank)[0] || null;
+    const cur = sc.find(x => x.isCur && x.okL);
+    if (cur && (!best || best.rank < cur.rank * 1.15 + 3)) best = cur;
+    const ladder = sc.filter(x => x.ok && x !== best && Math.abs(x.p - (best ? best.p : 0)) > 0.4 * a).sort((x, y) => y.rank - x.rank).slice(0, 3);
+    const nm = x => /^(FVG|NDOG|NWOG)/.test(x.type) ? x.type : x.up ? 'BSL' : 'SSL';
+    const pack = x => x && { p: x.p, lo: x.lo, hi: x.hi, type: x.type, up: x.up, name: nm(x), pot: +x.pot.toFixed(1), conv: Math.round(x.conv), dist: +x.dist.toFixed(2) };
+    return { style, horizon: T, bias, atr: a, target: pack(best), ladder: ladder.map(pack), levels: keep.map(k => ({ p: k.p, lo: k.lo, hi: k.hi, type: k.type })) };
+  }
   function evaluate(o) {
     const none = (blockers, extra) => Object.assign({ direction: 'No Setup', score: 0, grade: '', reasons: [], blockers, lean: 'neutral', scores: { long: 0, short: 0 }, pending: true }, extra || {});
     const c = o.candles || {}, cut = cs => (cs && cs.length > 1 ? cs.slice(0, -1) : cs);
@@ -237,7 +321,7 @@
     for (const B of lB) if (!levels.some(L => Math.abs(L.p - B.p) < 0.25 * aS)) levels.push(Object.assign({}, B, { htf: true }));
     const stEnd = st[st.length - 1].t + (TFMS[cfg.tfs.structure] || 36e5), sinceIdx = tr.findIndex(k => k.t >= stEnd);
     const hour = new Date(o.now || Date.now()).getUTCHours();
-    const x = { cfg, price, a: aS, tr, levels, story: storyline(bi), sinceIdx: sinceIdx < 0 ? tr.length : sinceIdx, floor: FLOOR[style], cap: CAP[style], session: sessionOk(String(o.sym || ''), hour) };
+    const x = { cfg, price, a: aS, tr, levels, story: storyline(bi), sinceIdx: sinceIdx < 0 ? tr.length : sinceIdx, style, floor: FLOOR[style], cap: CAP[style], session: sessionOk(String(o.sym || ''), hour) };
     const L = msDir(1, x), S = msDir(-1, x);
     const min = o.minScore ? o.minScore + cfg.off : MODES[mode] + cfg.off;
     const okL = L.block.length === 0 && L.score >= min, okS = S.block.length === 0 && S.score >= min;
@@ -254,5 +338,5 @@
     return out;
   }
 
-  return { evaluate, ema, rsi, atr, pivots, msLevels, storyline, MIN_SCORE, MODES, STYLES };
+  return { evaluate, dol, DOL_TF, ema, rsi, atr, pivots, msLevels, storyline, MIN_SCORE, MODES, STYLES };
 });
