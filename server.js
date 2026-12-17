@@ -27,9 +27,7 @@ const TWELVE = (process.env.TWELVEDATA_BASE || 'https://api.twelvedata.com').rep
 const RPM = Math.max(1, +process.env.TWELVEDATA_RPM || 8);           // free plan = 8 requests/minute
 const USE_BINANCE = process.env.DISABLE_BINANCE !== '1';
 const DEFAULT_MAP = {
-  BTCUSD: ['binance', 'BTCUSDT'], ETHUSD: ['binance', 'ETHUSDT'],
-  XAUUSD: ['twelve', 'XAU/USD'], XAGUSD: ['twelve', 'XAG/USD'], EURUSD: ['twelve', 'EUR/USD'], GBPUSD: ['twelve', 'GBP/USD'],
-  USDJPY: ['twelve', 'USD/JPY'], AUDUSD: ['twelve', 'AUD/USD'], NAS100: ['twelve', 'NDX'], US30: ['twelve', 'DJI'], SPX500: ['twelve', 'SPX'], USOIL: ['twelve', 'WTI/USD']
+  XAUUSD: ['twelve', 'XAU/USD'], NAS100: ['twelve', 'NDX'], BTCUSD: ['binance', 'BTCUSDT']
 };
 let MAP = DEFAULT_MAP;
 try { if (process.env.SYMBOL_MAP) MAP = JSON.parse(process.env.SYMBOL_MAP); } catch (e) { console.error('SYMBOL_MAP is not valid JSON, using defaults'); }
@@ -166,7 +164,7 @@ setInterval(async () => {
 const SIG_ON = process.env.DISABLE_SIGNALS !== '1';
 const SCAN_MS = Math.max(20, +process.env.SIGNAL_SCAN_SEC || 60) * 1000;
 const STYLE_KEYS = Object.keys(Engine.STYLES);
-const SCAN_STYLES = (process.env.SIGNAL_STYLES || STYLE_KEYS.join(',')).split(',').map(x => x.trim()).filter(x => Engine.STYLES[x]);
+const SCAN_STYLES = (process.env.SIGNAL_STYLES || 'day').split(',').map(x => x.trim()).filter(x => Engine.STYLES[x]);
 /* an open signal only closes when TP or SL is hit; the safety expiry is long (SIGNAL_TTL_HOURS=0 turns it off completely) */
 const TTL_DEF = { scalp: 24, day: 72, swing: 336 }, CD_DEF = { scalp: 30, day: 120, swing: 480 };
 const styleOf = s => (Engine.STYLES[s.style] ? s.style : 'day');
@@ -410,7 +408,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/api/quotes') return send(res, 200, { quotes: await quotes(), t: Date.now() });
     if (u.pathname === '/api/signals') {
       const lim = Math.min(20000, Math.max(1, parseInt(u.searchParams.get('limit')) || 5000));
-      return send(res, 200, { signals: signals.slice(0, lim), scan: { on: SIG_ON, last: scanInfo.last, everySec: SCAN_MS / 1000, err: scanInfo.err, telegram: tgOn(), tgOk: tgState.ok, tgErr: tgState.err, minScore: MIN_SCORE, mode: MODE, styles: SCAN_STYLES, pairs: scanInfo.pairs }, now: Date.now() });
+      return send(res, 200, { signals: signals.filter(s => ACTIVE_MAP[s.sym]).slice(0, lim), scan: { on: SIG_ON, last: scanInfo.last, everySec: SCAN_MS / 1000, err: scanInfo.err, telegram: tgOn(), tgOk: tgState.ok, tgErr: tgState.err, minScore: MIN_SCORE, mode: MODE, styles: SCAN_STYLES, pairs: scanInfo.pairs }, now: Date.now() });
     }
     if (u.pathname === '/api/candles') {
       const sym = u.searchParams.get('symbol'), tf = u.searchParams.get('tf') || '1H', limit = Math.min(500, Math.max(1, parseInt(u.searchParams.get('limit')) || 320));

@@ -19,15 +19,15 @@ Check the pill at the bottom-left of the page:
 - Each signal is sent to Telegram **once**. Clicking pairs or reloading the page never sends anything. A pair has at most one open signal, and after it closes there is a cooldown (default 2 hours) before the next one.
 - Every signal is saved in `signals.json` with its entry, SL, TP, score and result (TP hit, SL hit or expired, in R). Nothing is deleted. You mark whether you traded it on the **Signals** page.
 - Telegram needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`. The Signals page shows whether Telegram is working and has a "Send Telegram test" button.
-- Signals use 4H bias + 1H structure + 15m trigger + momentum, extension, volatility, session and room-to-target checks. Anything that fails a hard check is "No Setup". This is rules-based analysis, not a guarantee of profit. Judge it by the signal history, and tune `SIGNAL_MIN_SCORE` from what you see there.
+- Signals are Malaysian SNR: 4H storyline, fresh 1H A/V level, 15m tap + structure shift in a kill zone, stop beyond the wick, 1.5R target. No moving averages or oscillators. Rules-based, not a guarantee of profit; judge it by the signal history.
 - Chart: scroll wheel zooms, drag the price axis (right) or time axis (bottom) to stretch, drag the chart to pan both ways, double-click to reset, the gear button changes candle / background / grid colours.
 
 ## Trading styles, instant scan and history (new)
-- **Three styles** (switch on the chart page, each has its own analysis): **Scalp** (1H trend, 15m structure, 5m entry, 1.5R target, needs a fresh 5m trigger and London/New York hours for forex), **Day** (4H trend, 1H structure, 15m entry, 2R target) and **Swing** (1D trend, 4H structure, 1H entry, 2.5R target, no session limit). The server scans all three 24/7.
+- **Three styles** (switch on the chart page, each has its own analysis): **Scalp** (1H trend, 15m structure, 5m entry, 1.5R target, needs a fresh 5m trigger and London/New York hours for forex), **Day** (4H trend, 1H structure, 15m entry, 2R target) and **Swing** (1D trend, 4H structure, 1H entry, 2.5R target, no session limit). The server scans Day by default (the only style that has been backtested).
 - **Scan button** on the chart: scans the current pair for all three styles right now. A valid setup is saved to history immediately and sent to Telegram once. "Scan all pairs" does the same for every pair.
 - **History is permanent.** Every signal is saved the moment it is created and is never deleted. An open signal stays drawn on the chart (entry, SL, TP) until TP or SL is hit; after that the chart keeps a result marker (TP +2R / SL -1R).
 - Open signals also have a long safety expiry (Scalp 24h, Day 72h, Swing 14 days) so one stuck trade cannot block a pair forever. Set `SIGNAL_TTL_HOURS=0` to turn expiry off completely.
-- Env: `SIGNAL_STYLES=scalp,day,swing` (which styles the server scans), `SIGNAL_MODE=strict|balanced|active`.
+- Env: `SIGNAL_STYLES=day` (which styles the server scans; only `day` has been backtested), `SIGNAL_MODE=strict|balanced|active`.
 
 ## Good to know
 - Free plans are limited (Twelve Data free = 8 requests/minute). The server caches, so the first load of gold/forex takes a while. On the free plan, forex/gold refresh every few minutes, not tick by tick. For faster data use a paid plan and set TWELVEDATA_RPM.
