@@ -37,4 +37,4 @@ Check the pill at the bottom-left of the page:
 - Market-data licences restrict redistribution. Fine for personal use; check your provider's terms before running it publicly.
 - Always verify a price against your broker before trading. SATURN never places orders.
 - Accounts, journal and alerts still live in the browser (demo). Don't expose this as a multi-user product until the database/auth backend (schema.prisma) is built.
-- Deploy: any Node host (Render, Railway, Fly.io). Start command: node server.js. Set the env vars above.
+- Deploy: any Node host (Render, Railway, Fly.io). Start command: node server.js. Set the env vars above, plus `SATURN_PASS` (required: without it the server only listens on 127.0.0.1). The browser asks for a login once; any username, that password.

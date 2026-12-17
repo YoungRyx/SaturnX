@@ -11,6 +11,16 @@ try { // minimal .env loader (does not override variables already set in the she
 const http = require('http'), fs = require('fs'), path = require('path');
 const Engine = require('./engine.js');
 const PORT = +process.env.PORT || 3000;
+/* without SATURN_PASS the server only listens on this machine; with it, every route except /healthz needs the password */
+const PASS = process.env.SATURN_PASS || '';
+const HOST = PASS ? '0.0.0.0' : '127.0.0.1';
+const sha = x => require('crypto').createHash('sha256').update(x).digest();
+function authed(req) {
+  if (!PASS) return /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host || ''); // blocks DNS rebinding
+  const m = /^Basic\s+(\S+)$/i.exec(req.headers.authorization || ''); if (!m) return false;
+  const s = Buffer.from(m[1], 'base64').toString(), i = s.indexOf(':');
+  return i >= 0 && require('crypto').timingSafeEqual(sha(s.slice(i + 1)), sha(PASS));
+}
 const TD_KEY = process.env.MARKET_DATA_API_KEY || '';
 const BINANCE = (process.env.BINANCE_BASE || 'https://api.binance.com').replace(/\/$/, '');
 const TWELVE = (process.env.TWELVEDATA_BASE || 'https://api.twelvedata.com').replace(/\/$/, '');
@@ -301,6 +311,11 @@ const INDEX = path.join(__dirname, 'public', 'index.html');
 http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x'), ip = req.socket.remoteAddress || '?';
+    if (u.pathname !== '/healthz') {
+      const site = req.headers['sec-fetch-site'];
+      if (req.method !== 'GET' && site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'cross-site request blocked' });
+      if (!authed(req)) { if (!PASS) return send(res, 403, { error: 'open this on http://localhost, or set SATURN_PASS' }); res.setHeader('WWW-Authenticate', 'Basic realm="SATURN"'); return send(res, 401, { error: 'password required' }); }
+    }
     if (req.method === 'POST' && u.pathname === '/api/admin/login') {
       const AU = process.env.ADMIN_USER, AP = process.env.ADMIN_PASS;
       if (!AU || !AP) return send(res, 503, { error: 'Admin login is not configured on the server (set ADMIN_USER and ADMIN_PASS).' });
@@ -406,7 +421,8 @@ http.createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'not found' });
   } catch (e) { send(res, 502, { error: scrub(e.message || 'upstream error') }); }
-}).listen(PORT, () => {
+}).listen(PORT, HOST, () => {
+  console.log('  Access   :', PASS ? 'password protected' : 'this computer only (set SATURN_PASS to allow other devices / hosting)');
   console.log(`SATURN live server on http://localhost:${PORT}`);
   console.log('  Binance  :', USE_BINANCE ? 'on (' + BINANCE + ')' : 'off');
   console.log('  TwelveData:', TD_KEY ? `on (${RPM} req/min)` : 'off (set MARKET_DATA_API_KEY for gold/forex/indices)');
