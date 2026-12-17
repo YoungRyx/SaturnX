@@ -304,7 +304,7 @@ const hits = new Map(), admTry = new Map();
 const limited = ip => { const n = Date.now(), h = hits.get(ip); if (!h || n > h.r) { hits.set(ip, { n: 1, r: n + 60000 }); return false; } return ++h.n > 400; };
 setInterval(() => { const n = Date.now(); for (const [k, v] of hits) if (n > v.r) hits.delete(k); }, 60000).unref();
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src https://s.tradingview.com https://www.tradingview.com https://www.tradingview-widget.com; frame-ancestors 'none'; base-uri 'none'";
 const INDEX = path.join(__dirname, 'public', 'index.html');
 http.createServer(async (req, res) => {
   try {
