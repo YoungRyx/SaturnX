@@ -348,7 +348,9 @@ http.createServer(async (req, res) => {
     if (u.pathname !== '/healthz') {
       const site = req.headers['sec-fetch-site'];
       if (req.method !== 'GET' && site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'cross-site request blocked' });
-      if (!authed(req)) { if (!PASS) return send(res, 403, { error: 'open this on http://localhost, or set SATURN_PASS' }); res.setHeader('WWW-Authenticate', 'Basic realm="SATURN"'); return send(res, 401, { error: 'password required' }); }
+      /* public read-only site: pages + market data + signal history are open (SATURN_PUBLIC=0 locks everything); scan, alerts, Telegram and admin stay behind the password */
+      const open = PASS && process.env.SATURN_PUBLIC !== '0' && req.method === 'GET' && (!u.pathname.startsWith('/api/') || ['/api/health', '/api/quotes', '/api/candles', '/api/signals'].includes(u.pathname));
+      if (!open && !authed(req)) { if (!PASS) return send(res, 403, { error: 'open this on http://localhost, or set SATURN_PASS' }); res.setHeader('WWW-Authenticate', 'Basic realm="SATURN"'); return send(res, 401, { error: 'password required' }); }
     }
     if (req.method === 'POST' && u.pathname === '/api/admin/login') {
       const AU = process.env.ADMIN_USER, AP = process.env.ADMIN_PASS;
