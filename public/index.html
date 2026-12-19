@@ -250,6 +250,22 @@ body{background:#000}body::before{background:linear-gradient(var(--grid) 1px,tra
 @media(max-width:900px){.vx-main{grid-template-columns:1fr}.vx-board th:nth-child(n+5),.vx-board td:nth-child(n+5){display:none}}
 @media(max-width:700px){.term .scanb,.term .srcseg,.term .tools,.term .tbar>.ib{display:none!important}.term .tbar{padding:8px}.term .tfs{flex:1}}
 </style>
+<style>
+.vh{position:relative;padding:150px 0 40px;text-align:center;overflow:hidden}.vh-bg{position:absolute;left:50%;top:-40px;width:min(980px,150vw);transform:translateX(-50%);opacity:.075;animation:vhr 120s linear infinite;pointer-events:none}@keyframes vhr{to{transform:translateX(-50%) rotate(360deg)}}@media(prefers-reduced-motion:reduce){.vh-bg{animation:none}}
+.vh-in{position:relative}.vh-eye{font:500 11px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--tx3);margin:0 0 22px}.vh-eye.l{margin:0;display:flex;align-items:center;gap:9px;letter-spacing:.16em}.vh-eye i{width:6px;height:6px;border-radius:50%;background:#35d07f;animation:vxp 2s infinite}
+.vh h1,.vh-sec h2{font:600 clamp(42px,7.6vw,88px)/.98 Inter,system-ui,sans-serif;letter-spacing:-.05em;margin:0}.vh-sec h2{font-size:clamp(34px,5.4vw,60px);margin-bottom:44px}.g{color:#6d6d70}
+.vh-sub{max-width:480px;margin:26px auto 0;color:var(--tx2);font-size:16px;line-height:1.55}.vh-cta{display:flex;gap:10px;justify-content:center;margin-top:30px;flex-wrap:wrap}.vh-b{display:inline-flex;align-items:center;padding:12px 22px;border-radius:99px;font-weight:600;font-size:14px;color:var(--tx);background:rgba(255,255,255,.05);border:1px solid var(--line2)}.vh-b.w{background:#f4f4f4;color:#080808;border-color:#f4f4f4}
+.vh-card{max-width:720px;margin:64px auto 0;text-align:left;border:1px solid var(--line2);border-radius:20px;padding:24px 28px 26px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.01))}.vh-ct{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.vh-tabs{display:flex;gap:4px}.vh-tabs button{font:500 11px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;color:var(--tx3);background:none;border:1px solid transparent;border-radius:99px;padding:5px 11px;cursor:pointer}.vh-tabs button.on{color:var(--tx);border-color:var(--line2);background:rgba(255,255,255,.06)}
+.vh-v{font:700 clamp(54px,11vw,92px)/1 Inter,system-ui,sans-serif;letter-spacing:-.05em;margin-top:18px}.vh-v.cl-sell{color:#ff4d5e}.vh-v.cl-buy{color:#35d07f}.vh-v.cl-wait{color:#6d6d70}.vh-s{font:500 15px "JetBrains Mono",ui-monospace,monospace;color:var(--tx2);margin:6px 0 0}.vh-n{color:var(--tx3);font-size:13.5px;line-height:1.55;margin:18px 0 0;max-width:56ch}
+.vh-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}.vh-grid small,.vh-bl{font:500 10.5px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3)}.vh-grid b{display:block;font:600 22px Inter,system-ui,sans-serif;letter-spacing:-.02em;margin-top:6px}
+.vh-bar{height:5px;border-radius:9px;background:rgba(255,255,255,.08);margin-top:22px;overflow:hidden}.vh-bar i{display:block;height:100%;background:linear-gradient(90deg,#4a4a4d,#f4f4f4);border-radius:9px}.vh-bar.rev{transform:scaleX(-1)}.vh-bl{display:flex;justify-content:space-between;margin-top:8px}
+.vh-sec{padding:130px 0 0;text-align:center}.vh-chart{max-width:1100px;margin:0 auto;text-align:left}.vh-sec .vx-board{max-width:1000px;margin:0 auto;text-align:left}
+.vh-key{max-width:1000px;margin:34px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;text-align:left}.vh-key div{border:1px solid var(--line);border-radius:14px;padding:18px;font-size:13.5px;line-height:1.55;color:var(--tx2);background:rgba(255,255,255,.02)}.vh-key b{display:block;color:var(--tx);margin:12px 0 6px;font-size:14px}.vh-key i{display:block;width:26px;border-top:2px dotted #f5c542}.vh-key i.r{height:10px;border:0;border-top:2px solid #ff4d5e;background:rgba(255,77,94,.3)}.vh-key i.w{border-top:2px solid #fff}
+.vh-rec{max-width:1000px;margin:0 auto;text-align:left}.vh-rec .vh-card{margin-top:0}.vh-rec .sg-stats{margin-top:0}
+.foot{position:relative;overflow:hidden}.foot::after{content:"VORTEX";display:block;text-align:center;font:700 clamp(90px,24vw,330px)/.8 Inter,system-ui,sans-serif;letter-spacing:-.07em;color:transparent;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 80%);-webkit-background-clip:text;background-clip:text;margin:30px 0 -.06em;user-select:none;pointer-events:none}
+@media(max-width:700px){.vh{padding-top:110px}.vh-grid{grid-template-columns:1fr 1fr}.vh-card{padding:20px}.vh-sec{padding-top:90px}}
+</style>
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6d6d6"/><stop offset="1" stop-color="#bdbdbd"/></linearGradient></defs></svg>
 <a class="skip" href="#view">Skip to content</a>
@@ -790,25 +806,37 @@ function heroPreview(){const wl=['XAUUSD','EURUSD','GBPUSD','BTCUSD','ETHUSD','N
 const PROD=[['01','Market Structure','layers','Analyze trend direction, support, resistance, liquidity and price structure.','#/platform'],['02','Technical Intelligence','cpu','Combine multiple technical signals inside one workspace.','#/indicators'],['03','Risk Tools','shield','Position sizing, risk/reward calculations, stop-loss planning and exposure monitoring.','#/platform?focus=risk'],['04','Trading Journal','notebook','Record trades, screenshots, reasoning, results and lessons.','#/dashboard/journal']];
 function mountMini(root=document){$$('[data-mchart]',root).forEach(h=>{const full=!!h.dataset.full;new SChart(h,{sym:h.dataset.mchart,tf:'1H',mini:!full,interactive:full,ind:full?{levels:true}:{levels:false}})})}
 P.home=()=>({title:'VORTEX — where the stops are, where price reacts',desc:'VORTEX maps liquidity and Malaysian SNR levels on XAUUSD, NAS100 and BTCUSD, and tells you which side to be on and where it is aiming.',
-html:`<section class="vx"><div class="wrap">
- <p class="vx-k"><i></i><span>Live read</span><span id="vx-t"></span></p>
- <div class="vx-main"><div class="vx-call" id="vx-call"></div><div id="vx-chart">${terminal('t-home')}</div></div>
- <table class="vx-board"><thead><tr><th>Market</th><th>Price</th><th>Call</th><th>Area</th><th>Wrong if</th><th>Aiming at</th></tr></thead><tbody id="vx-board"></tbody></table>
- <div class="vx-key"><div><b><i></i>Stop pools</b>Yellow dotted lines are where stop-losses are stacked: highs and lows that traders defend. Price is drawn to them.</div><div><b><i class="r"></i>Reaction zones</b>A fresh 4H or daily level sitting on top of a stop pool. Big ones are where reversals start.</div><div><b><i class="w"></i>The call</b>SELL or BUY area, the price that proves it wrong, and the pool it is aiming at. No area, no call.</div></div>
- <div class="vx-rec" id="vx-rec"></div>
- <p class="fine">${dataNote()} Analysis only. Zones and targets are areas where orders are likely to sit, not predictions. VORTEX does not place trades or give financial advice.</p>
-</div></section>`,
+html:`<section class="vh"><svg class="vh-bg" viewBox="0 0 400 400" fill="none" stroke="#fff" aria-hidden="true"><g stroke-width=".6"><path d="M200 20a180 180 0 1 1-180 180"/><path d="M200 60a140 140 0 1 1-140 140"/><path d="M200 100a100 100 0 1 1-100 100"/><path d="M200 140a60 60 0 1 1-60 60"/><path d="M200 180a20 20 0 1 1-20 20"/></g></svg>
+ <div class="wrap vh-in"><p class="vh-eye">Liquidity · Reaction zones · MSNR</p>
+ <h1>Where the stops are.<br><span class="g">Where price reacts.</span></h1>
+ <p class="vh-sub">XAUUSD, NAS100 and BTCUSD. A clear side, the area to watch, and the price that proves it wrong.</p>
+ <div class="vh-cta"><a class="vh-b w" href="#/dashboard/chart">Open the chart</a><a class="vh-b" href="#/record">See the record</a></div>
+ <div class="vh-card" id="vx-call"></div></div></section>
+<section class="vh-sec"><div class="wrap"><p class="vh-eye">Live</p><h2>The chart,<br><span class="g">as price sees it.</span></h2>
+ <div class="vh-chart" id="vx-chart">${terminal('t-home')}</div>
+ <div class="vh-key"><div><i></i><b>Stop pools</b>Dotted yellow. Highs and lows where stop-losses are stacked. Price is drawn to them.</div><div><i class="r"></i><b>Reaction zones</b>A fresh 4H or daily level sitting on a stop pool. Big ones start reversals.</div><div><i class="w"></i><b>The call</b>Area, the level that proves it wrong, and the pool it is aiming at.</div></div></div></section>
+<section class="vh-sec"><div class="wrap"><p class="vh-eye">Every market</p><h2>Three markets.<br><span class="g">One read each.</span></h2>
+ <table class="vx-board"><thead><tr><th>Market</th><th>Price</th><th>Call</th><th>Area</th><th>Wrong if</th><th>Aiming at</th></tr></thead><tbody id="vx-board"></tbody></table></div></section>
+<section class="vh-sec"><div class="wrap"><p class="vh-eye">Record</p><h2>The record,<br><span class="g">as it was posted.</span></h2><div class="vh-rec" id="vx-rec"><p class="mut">Loading…</p></div>
+ <p class="fine">${dataNote()} Analysis only. Zones and targets are areas where orders are likely to sit, not predictions. VORTEX does not place trades or give financial advice.</p></div></section>`,
 mount(){mountTerminals($('#t-home'));const SYMS=['XAUUSD','NAS100','BTCUSD'].filter(x=>AV().includes(x));let cur=SYMS[0];
- const paint=()=>{const call=$('#vx-call');if(!call){clearInterval(window.__vxt);return}const t=$('#vx-t');if(t)t.textContent=new Date().toUTCString().slice(17,25)+' UTC';
-  const C=callFor(cur),f=v=>pf(cur,v);let h=`<h1>${cur} <span class="num" data-p="${cur}"></span><em class="num" data-c="${cur}"></em></h1>`;
-  if(!C)h+='<p class="mut">Loading candles…</p>';else if(C.side==='WAIT')h+=`<div class="cl cl-wait"><b>WAIT</b><small>${C.zone?'Next '+(C.zone.side==='sell'?'sell':'buy')+' zone '+f(C.zone.p)+' · '+C.zone.tf:'No clean zone yet'}</small></div><p class="vx-why">${esc(C.why[0])}</p>`;
-  else h+=`<div class="cl cl-${C.side.toLowerCase()}"><b>${C.side}</b><small>${C.live?'now · '+f(C.at):'area · '+f(C.lo)+' – '+f(C.hi)}</small></div><dl class="vx-lines"><div><dt>Wrong if ${C.side==='SELL'?'above':'below'}</dt><dd class="num">${f(C.bad)}</dd></div><div><dt>Aiming at</dt><dd class="num">${f(C.aim)} <span class="mut">${esc(C.aimName)}</span></dd></div></dl><p class="vx-why">${esc((C.why||[])[0]||'')}.</p>`;
-  call.innerHTML=h;
-  $('#vx-board').innerHTML=SYMS.map(x=>{const c=callFor(x),f=v=>pf(x,v);return`<tr data-sym="${x}"><td class="sy">${x}</td><td class="num" data-p="${x}"></td><td class="vd cl-${c?c.side.toLowerCase():'wait'}">${c?c.side:'…'}</td><td class="num">${c&&c.side!=='WAIT'?(c.live?f(c.at):f(c.lo)+' – '+f(c.hi)):'<span class="mut">—</span>'}</td><td class="num">${c&&c.side!=='WAIT'?f(c.bad):'<span class="mut">—</span>'}</td><td class="num">${c&&c.side!=='WAIT'?f(c.aim):'<span class="mut">—</span>'}</td></tr>`}).join('');
+ const paint=()=>{const call=$('#vx-call');if(!call){clearInterval(window.__vxt);return}
+  const C=callFor(cur),f=v=>pf(cur,v),px=Q[cur]&&Q[cur].price,tabs=`<div class="vh-tabs">${SYMS.map(x=>`<button data-sym="${x}" class="${x===cur?'on':''}">${x}</button>`).join('')}</div>`;
+  let body;if(!C)body='<p class="mut">Loading candles…</p>';
+  else if(C.side==='WAIT')body=`<div class="vh-v cl-wait">WAIT</div><p class="vh-s">${C.zone?'Next '+(C.zone.side==='sell'?'sell':'buy')+' zone at '+f(C.zone.p)+' · '+C.zone.tf:'No clean zone yet'}</p><p class="vh-n">${esc(C.why[0])}</p>`;
+  else{const lo=Math.min(C.bad,C.aim),hi=Math.max(C.bad,C.aim),pos=Math.max(0,Math.min(100,(px-lo)/(hi-lo||1)*100)),sell=C.side==='SELL';
+   body=`<div class="vh-v cl-${C.side.toLowerCase()}">${C.side}</div><p class="vh-s">${C.live?'now · '+f(C.at):'area · '+f(C.lo)+' – '+f(C.hi)}</p>
+   <div class="vh-grid"><div><small>Price</small><b class="num" data-p="${cur}"></b></div><div><small>Wrong if ${sell?'above':'below'}</small><b class="num">${f(C.bad)}</b></div><div><small>Aiming at ${esc(C.aimName)}</small><b class="num">${f(C.aim)}</b></div></div>
+   <div class="vh-bar ${sell?'rev':''}"><i style="width:${(sell?100-pos:pos).toFixed(1)}%"></i></div><div class="vh-bl"><span>${sell?'aim':'wrong'}</span><span>${sell?'wrong':'aim'}</span></div><p class="vh-n">${esc((C.why||[])[0]||'')}.</p>`}
+  call.innerHTML=`<div class="vh-ct"><span class="vh-eye l"><i></i>Live · ${cur}</span>${tabs}</div>${body}`;
+  $('#vx-board').innerHTML=SYMS.map(x=>{const c=callFor(x),f=v=>pf(x,v),w=c&&c.side!=='WAIT';return`<tr data-sym="${x}"><td class="sy">${x}</td><td class="num" data-p="${x}"></td><td class="vd cl-${c?c.side.toLowerCase():'wait'}">${c?c.side:'…'}</td><td class="num">${w?(c.live?f(c.at):f(c.lo)+' – '+f(c.hi)):'<span class="mut">—</span>'}</td><td class="num">${w?f(c.bad):'<span class="mut">—</span>'}</td><td class="num">${w?f(c.aim):'<span class="mut">—</span>'}</td></tr>`}).join('');
   paintQuotes()};
- $('#vx-board').addEventListener('click',e=>{const r=e.target.closest('tr');if(r){cur=r.dataset.sym;paint();const T=TERMS.get($('#t-home'));if(T&&T.setSym)T.setSym(cur)}});
+ const pick=e=>{const r=e.target.closest('[data-sym]');if(r){cur=r.dataset.sym;paint();const T=TERMS.get($('#t-home'));if(T&&T.setSym)T.setSym(cur)}};
+ $('#vx-board').addEventListener('click',pick);$('#vx-call').addEventListener('click',pick);
  paint();clearInterval(window.__vxt);window.__vxt=setInterval(paint,4000);setTimeout(paint,2000);
- fetch('/api/signals?limit=5000',{cache:'no-store'}).then(r=>r.json()).then(j=>{const l=j.signals||[],b=$('#vx-rec');if(!b)return;const st=sigStats(l);b.innerHTML=l.length?`<div><small>Calls logged</small><b>${st.total}</b></div><div><small>Win rate</small><b>${st.wr==null?'—':nf(st.wr,0)+'%'}</b></div><div><small>Total</small><b>${(st.r>0?'+':'')+nf(st.r,1)}R</b></div><a class="btn ghost sm" href="#/record">Full track record</a>`:`<div><small>Track record</small><b>Starts now</b></div><a class="btn ghost sm" href="#/record">How it is scored</a>`}).catch(()=>{})}});
+ fetch('/api/signals?limit=5000',{cache:'no-store'}).then(r=>r.json()).then(j=>{const l=j.signals||[],b=$('#vx-rec');if(!b)return;
+  if(!l.length){b.innerHTML='<div class="vh-card"><span class="vh-eye l"><i></i>Live · Record</span><div class="vh-v" style="font-size:44px;margin-top:14px">Starts now.</div><p class="vh-n">Every call is logged automatically with its area, stop and target, then scored by fixed rules. Nothing is back-filled, edited or deleted.</p><a class="vh-b w" style="margin-top:18px" href="#/record">How it is scored</a></div>';return}
+  const st=sigStats(l);b.innerHTML=recordInner(l)}).catch(()=>{})}});
 function yxMount(){
  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});$$('.yx-rv').forEach(e=>io.observe(e));
  const cv=$('#yx-cv');if(!cv)return;const g=cv.getContext('2d');
