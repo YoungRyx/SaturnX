@@ -1,5 +1,5 @@
 'use strict';
-/* SATURN signal engine — Malaysian SNR (MSNR). Pure functions, no dependencies, no moving averages or oscillators.
+/* VORTEX signal engine — Malaysian SNR (MSNR). Pure functions, no dependencies, no moving averages or oscillators.
    Loaded by server.js (24/7 scanner) AND by the browser (window.Engine), so the chart and Telegram always agree.
    Day style: 4H storyline, 1H fresh level, 15m tap + structure shift. ATR is used only to size stops and tolerances. */
 (function (root, factory) {

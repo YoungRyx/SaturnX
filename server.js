@@ -1,5 +1,5 @@
 'use strict';
-/* SATURN live market-data server — zero dependencies, Node 18+.
+/* VORTEX live market-data server — zero dependencies, Node 18+.
    Serves the app and proxies real market data so API keys never reach the browser.
    Crypto  : Binance public API (no key)            -> BTCUSD, ETHUSD (USDT pairs)
    FX/Gold : Twelve Data (MARKET_DATA_API_KEY)      -> XAUUSD, EURUSD, ... (indices/oil depend on your plan) */
@@ -51,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function getJSON(url, ms = 12000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try {
-    const r = await fetch(url, { signal: ac.signal, headers: { 'User-Agent': 'saturn/1.0', Accept: 'application/json' } });
+    const r = await fetch(url, { signal: ac.signal, headers: { 'User-Agent': 'vortex/1.0', Accept: 'application/json' } });
     const txt = await r.text(); let j;
     try { j = JSON.parse(txt); } catch { throw new Error('upstream returned non-JSON (HTTP ' + r.status + ')'); }
     if (!r.ok) throw new Error((j && (j.msg || j.message)) || 'upstream HTTP ' + r.status);
@@ -180,7 +180,7 @@ setInterval(async () => {
       const p = prices[a.sym];
       if (!(p > 0)) continue;
       if (a.dir === 'below' ? p <= +a.price : p >= +a.price) {
-        const text = 'SATURN ALERT: ' + a.sym + (a.dir === 'below' ? ' dropped to ' : ' rose to ') + p + ' (target ' + a.price + ')';
+        const text = 'VORTEX ALERT: ' + a.sym + (a.dir === 'below' ? ' dropped to ' : ' rose to ') + p + ' (target ' + a.price + ')';
         let ok = false, err = '';
         try { const tj = await tgSend(tok, cid, text); ok = !!tj.ok; if (!ok) err = tj.description || 'telegram error'; }
         catch (e) { err = scrub(e.message || 'send failed'); }
@@ -230,7 +230,7 @@ async function tgSendLogged(text) {
 }
 const fp = n => (n >= 100 ? n.toFixed(2) : n >= 10 ? n.toFixed(3) : n >= 1 ? n.toFixed(4) : n.toFixed(5));
 const styleTag = s => { const c = Engine.STYLES[styleOf(s)]; return c.label + ' · ' + c.tfs.trigger + '/' + c.tfs.structure + '/' + c.tfs.bias; };
-const sigText = s => 'SATURN SIGNAL ' + s.grade + '\n' + (s.dir === 'Long' ? '🟢 LONG ' : '🔴 SHORT ') + s.sym + '\n' + styleTag(s) + '\nEntry: ' + fp(s.entry) + '\nSL: ' + fp(s.sl) + '\nTP: ' + fp(s.tp) + '  (RR 1:' + s.rr + ')\nScore: ' + s.score + '/100\n' + (s.reasons || []).slice(0, 4).map(r => '• ' + r).join('\n') + '\nNot advice. Verify the price with your broker.';
+const sigText = s => 'VORTEX SIGNAL ' + s.grade + '\n' + (s.dir === 'Long' ? '🟢 LONG ' : '🔴 SHORT ') + s.sym + '\n' + styleTag(s) + '\nEntry: ' + fp(s.entry) + '\nSL: ' + fp(s.sl) + '\nTP: ' + fp(s.tp) + '  (RR 1:' + s.rr + ')\nScore: ' + s.score + '/100\n' + (s.reasons || []).slice(0, 4).map(r => '• ' + r).join('\n') + '\nNot advice. Verify the price with your broker.';
 const resText = s => (s.status === 'tp' ? '✅ TP HIT ' : s.status === 'sl' ? '❌ SL HIT ' : '⏱ EXPIRED ') + s.sym + ' ' + s.dir + '\nResult: ' + (s.r > 0 ? '+' : '') + s.r + 'R';
 const fxOpenNow = () => { const d = new Date(), dy = d.getUTCDay(), h = d.getUTCHours(); return dy === 6 ? false : dy === 0 ? h >= 22 : dy === 5 ? h < 22 : true; };
 
@@ -350,7 +350,7 @@ http.createServer(async (req, res) => {
       if (req.method !== 'GET' && site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'cross-site request blocked' });
       /* public read-only site: pages + market data + signal history are open (SATURN_PUBLIC=0 locks everything); scan, alerts, Telegram and admin stay behind the password */
       const open = PASS && process.env.SATURN_PUBLIC !== '0' && req.method === 'GET' && (!u.pathname.startsWith('/api/') || ['/api/health', '/api/quotes', '/api/candles', '/api/signals'].includes(u.pathname));
-      if (!open && !authed(req)) { if (!PASS) return send(res, 403, { error: 'open this on http://localhost, or set SATURN_PASS' }); res.setHeader('WWW-Authenticate', 'Basic realm="SATURN"'); return send(res, 401, { error: 'password required' }); }
+      if (!open && !authed(req)) { if (!PASS) return send(res, 403, { error: 'open this on http://localhost, or set SATURN_PASS' }); res.setHeader('WWW-Authenticate', 'Basic realm="VORTEX"'); return send(res, 401, { error: 'password required' }); }
     }
     if (req.method === 'POST' && u.pathname === '/api/admin/login') {
       const AU = process.env.ADMIN_USER, AP = process.env.ADMIN_PASS;
@@ -408,7 +408,7 @@ http.createServer(async (req, res) => {
       if (limited(ip)) return send(res, 429, { error: 'rate limit' });
       if (Date.now() - (global.__tgTest || 0) < 10000) return send(res, 429, { error: 'wait a few seconds' });
       global.__tgTest = Date.now();
-      const ok = await tgSendLogged('SATURN test message: Telegram alerts are working.');
+      const ok = await tgSendLogged('VORTEX test message: Telegram alerts are working.');
       return send(res, 200, { ok, error: ok ? '' : tgState.err });
     }
     if (req.method === 'POST' && u.pathname === '/api/alerts') {
@@ -459,7 +459,7 @@ http.createServer(async (req, res) => {
   } catch (e) { send(res, 502, { error: scrub(e.message || 'upstream error') }); }
 }).listen(PORT, HOST, () => {
   console.log('  Access   :', PASS ? 'password protected' : 'this computer only (set SATURN_PASS to allow other devices / hosting)');
-  console.log(`SATURN live server on http://localhost:${PORT}`);
+  console.log(`VORTEX live server on http://localhost:${PORT}`);
   console.log('  Binance  :', USE_BINANCE ? 'on (' + BINANCE + ')' : 'off');
   console.log('  OANDA    :', OANDA_TOKEN ? 'on (' + OANDA + ')' : 'off (set OANDA_TOKEN for live gold + Nasdaq)');
   console.log('  TwelveData:', TD_KEY ? `on (${RPM} req/min)` : 'off (set MARKET_DATA_API_KEY for gold/forex/indices)');
