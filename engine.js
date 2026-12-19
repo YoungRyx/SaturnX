@@ -291,5 +291,16 @@
     return { ready: true, price, atr: a1, dayOpen, dayBias, story, pools, rz: rz.sort((x, y) => Math.abs(x.p - price) - Math.abs(y.p - price)).slice(0, 4), trade: t, target: dl && dl.target };
   }
 
-  return { evaluate, dol, plan, DOL_TF, atr, msLevels, storyline, MIN_SCORE, MODES, STYLES };
+  /* stop hunts: a wick takes out an earlier swing high/low (where stops sit) and the candle closes back inside */
+  function sweeps(cs, o) {
+    o = o || {}; const k = 3, look = o.look || 90, n = cs.length, out = [];
+    for (let i = k; i < n - 1; i++) {
+      let hi = i < n - k, lo = i < n - k;
+      for (let j = 1; j <= k && (hi || lo); j++) { if (i + j >= n) { hi = lo = false; break; } if (cs[i].h <= cs[i - j].h || cs[i].h <= cs[i + j].h) hi = false; if (cs[i].l >= cs[i - j].l || cs[i].l >= cs[i + j].l) lo = false; }
+      if (hi) for (let j = i + k + 1; j < n; j++) if (cs[j].h > cs[i].h) { if (cs[j].c < cs[i].h && j - i <= look) out.push({ side: 'BSL', p: cs[i].h, from: i, i: j, wick: cs[j].h, t: cs[j].t }); break; }
+      if (lo) for (let j = i + k + 1; j < n; j++) if (cs[j].l < cs[i].l) { if (cs[j].c > cs[i].l && j - i <= look) out.push({ side: 'SSL', p: cs[i].l, from: i, i: j, wick: cs[j].l, t: cs[j].t }); break; }
+    }
+    return out.sort((a, b) => a.i - b.i);
+  }
+  return { evaluate, dol, plan, sweeps, DOL_TF, atr, msLevels, storyline, MIN_SCORE, MODES, STYLES };
 });

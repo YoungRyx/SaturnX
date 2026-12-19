@@ -238,6 +238,7 @@ body{background:#000}body::before{background:linear-gradient(var(--grid) 1px,tra
 @media(max-width:560px){.yx-steps{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.yx-hero h1 span,.yx-tape>div,.yx-scroll,.yx-k i{animation:none}.yx-rv{opacity:1;transform:none;transition:none}}
 </style><style>
+.term.full .tmid>.cvh{height:auto;min-height:420px;align-self:stretch}
 .cl b{font:800 clamp(56px,9vw,120px)/.9 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.04em;display:block}.cl small{display:block;margin-top:10px;font:500 15px "JetBrains Mono",ui-monospace,monospace;color:var(--tx2)}
 .cl-sell b,b.cl-sell{color:#ff4d5e}.cl-buy b,b.cl-buy{color:#35d07f}.cl-wait b,b.cl-wait{color:var(--tx3)}.card .cl b{font-size:56px}
 .vx{padding:104px 0 64px}#vx-chart{min-width:0}#vx-chart .term{grid-template-columns:minmax(0,1fr)!important;border-radius:6px;box-shadow:none}#vx-chart .tw,#vx-chart .ti,#vx-chart .scanb,#vx-chart .srcseg,#vx-chart .tsym{display:none!important}#vx-chart .cvh{height:min(66vh,620px);min-height:380px}#vx-chart .tmid{flex-direction:row}#vx-chart .tools{flex-direction:column;border-bottom:0;border-right:1px solid var(--line)}.vx-k{font:500 12px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3);display:flex;gap:14px;align-items:center;flex-wrap:wrap}.vx-k i{width:7px;height:7px;border-radius:50%;background:#35d07f;box-shadow:0 0 0 0 rgba(53,208,127,.6);animation:vxp 2s infinite}@keyframes vxp{70%{box-shadow:0 0 0 9px rgba(53,208,127,0)}100%{box-shadow:0 0 0 0 rgba(53,208,127,0)}}
@@ -592,23 +593,32 @@ class SChart{
    if(R.target){const T=R.target,y=Math.round(Y(T.p))+.5,col=T.up?'#e01fe0':'#ff2d6f',hh=.4*R.atr;g.fillStyle=col+'26';g.fillRect(padL,Y(T.p+hh),W-padR-padL,Y(T.p-hh)-Y(T.p+hh));g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.moveTo(padL,y);g.lineTo(W-padR,y);g.stroke();g.lineWidth=1;
     const t1='Target: '+T.name+'  '+nf(T.p,dec),t2='PoT '+T.pot.toFixed(1)+'%  ·  conviction '+T.conv;g.font='700 11px Inter,system-ui';const w=Math.max(g.measureText(t1).width,g.measureText(t2).width)+16,bx=W-padR-w-8,by=y+(T.up?4:-40);g.fillStyle='rgba(20,20,24,.92)';g.fillRect(bx,by,w,36);g.strokeStyle=col;g.strokeRect(bx+.5,by+.5,w-1,35);g.fillStyle=col;g.textAlign='left';g.textBaseline='top';g.fillText(t1,bx+8,by+5);g.font='11px Inter,system-ui';g.fillStyle='#c8d6e5';g.fillText(t2,bx+8,by+20)}
    g.font='11px Inter,system-ui'}}
-  /* Daily plan, kept sparse: the call, nearest stop pools, one reaction zone each side. Labels sit at the right edge, never over the candles. */
-  if(this.ind.plan&&!mini){const PL=planFor(sym);if(PL&&PL.ready){const C=callFor(sym),tags=[],R=W-padR,vis=y=>y>padT+6&&y<padT+priceH-6;
+  /* Daily plan: the call, stop pools (liquidity), recent stop hunts, one reaction zone each side. Names sit on the lines, prices on the axis. */
+  if(this.ind.plan&&!mini){const PL=planFor(sym);if(PL&&PL.ready){const C=callFor(sym),R=W-padR,items=[],vis=y=>y>padT+4&&y<padT+priceH-4,px=Q[sym].price;
    const line=(p,col,dash,w,al)=>{const y=Math.round(Y(p))+.5;if(y<padT-2||y>padT+priceH+2)return null;g.globalAlpha=al;g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash);g.beginPath();g.moveTo(padL,y);g.lineTo(R,y);g.stroke();g.setLineDash([]);g.lineWidth=1;g.globalAlpha=1;return y};
    const band=(lo,hi,col,a)=>{const y1=Y(hi),y2=Y(lo);g.fillStyle=col;g.globalAlpha=a;g.fillRect(padL,y1,R-padL,Math.max(2,y2-y1));g.globalAlpha=1};
-   const near=(arr,f)=>arr.filter(f).sort((x,y)=>Math.abs(x.p-Q[sym].price)-Math.abs(y.p-Q[sym].price))[0];
-   const px=Q[sym].price,zs=near(PL.rz,z=>z.side==='sell'&&z.p>px),zb=near(PL.rz,z=>z.side==='buy'&&z.p<px);
-   [zs,zb].forEach(z=>{if(!z)return;const col=z.side==='sell'?'#ff4d5e':'#35d07f';band(z.lo,z.hi,col,z.big?.13:.07);const y=Y(z.p);if(vis(y))tags.push({y,t:(z.big?'BIG ':'')+(z.side==='sell'?'SELL':'BUY')+' ZONE '+z.tf,c:col})});
-   const pu=near(PL.pools,q=>q.up),pd=near(PL.pools,q=>!q.up),pl=[pu,pd];if(C&&C.P&&C.side!=='WAIT'){const tp=C.P.pools.find(q=>Math.abs(q.p-C.aim)<1e-9);if(tp&&!pl.includes(tp))pl.push(tp)}
-   pl.forEach(q=>{if(!q)return;const y=line(q.p,'#f5c542',[2,5],1,.7);if(y!=null)tags.push({y,t:(q.up?'BSL ':'SSL ')+q.type,c:'#f5c542',s:1})});
+   const near=(arr,f)=>arr.filter(f).sort((x,y)=>Math.abs(x.p-px)-Math.abs(y.p-px));
+   const zs=near(PL.rz,z=>z.side==='sell'&&z.p>px)[0],zb=near(PL.rz,z=>z.side==='buy'&&z.p<px)[0];
+   [zs,zb].forEach(z=>{if(!z)return;const col=z.side==='sell'?'#ff4d5e':'#35d07f';band(z.lo,z.hi,col,z.big?.14:.08);const y=Y(z.p);if(vis(y))items.push({y,n:(z.big?'BIG ':'')+(z.side==='sell'?'SELL':'BUY')+' ZONE '+z.tf,p:z.p,c:col,fill:col,tx:'#050505'})});
+   const pools=[...near(PL.pools,q=>q.up).slice(0,2),...near(PL.pools,q=>!q.up).slice(0,2)];if(C&&C.P&&C.side!=='WAIT'){const tp=C.P.pools.find(q=>Math.abs(q.p-C.aim)<1e-9);if(tp&&!pools.includes(tp))pools.push(tp)}
+   pools.forEach((q,i)=>{const y=line(q.p,'#f5c542',[2,5],1,i<2?.85:.6);if(y!=null)items.push({y,n:(q.up?'BUY-STOPS · ':'SELL-STOPS · ')+q.type,p:q.p,c:'#f5c542',fill:'#f5c542',tx:'#050505'})});
    if(C&&C.side!=='WAIT'){const sell=C.side==='SELL',col=sell?'#ff4d5e':'#35d07f';band(C.lo,C.hi,col,.12);
     const yE=line(C.at,'#ffffff',[],1.6,1),yS=line(C.bad,'#8a8a8a',[6,4],1,.9),yT=line(C.aim,'#ffffff',[6,4],1,.8);
     if(yE!=null&&yT!=null){g.fillStyle='rgba(255,255,255,.04)';g.fillRect(padL,Math.min(yE,yT),R-padL,Math.abs(yT-yE))}
-    if(yE!=null)tags.push({y:yE,t:(C.live?C.side+' NOW':C.side+' AREA'),c:col,f:1});if(yS!=null)tags.push({y:yS,t:'WRONG IF '+(sell?'ABOVE':'BELOW'),c:'#9a9a9a'});if(yT!=null)tags.push({y:yT,t:'AIMING '+(C.aimName||''),c:'#ffffff'})}
-   tags.sort((x,y)=>x.y-y.y);for(let i=1;i<tags.length;i++)if(tags[i].y-tags[i-1].y<16)tags[i].y=tags[i-1].y+16;
-   g.font='600 10px Inter,system-ui';g.textAlign='left';g.textBaseline='middle';tags.forEach(k=>{const w=g.measureText(k.t).width+12,x=R-w-4;g.fillStyle='rgba(0,0,0,.9)';g.fillRect(x,k.y-8,w,16);g.strokeStyle=k.c;g.globalAlpha=k.s?.7:1;g.strokeRect(x+.5,k.y-7.5,w-1,15);g.globalAlpha=1;g.fillStyle=k.c;g.fillText(k.t,x+6,k.y)});
-   /* the verdict, large, top-left under the OHLC line */
-   const vd=C?C.side:'';if(vd){g.font='800 22px "JetBrains Mono",ui-monospace,monospace';g.textAlign='left';g.textBaseline='top';g.fillStyle=vd==='SELL'?'#ff4d5e':vd==='BUY'?'#35d07f':'#7c7c7c';g.fillText(vd,padL+10,padT+28)}
+    if(yE!=null)items.push({y:yE,n:C.live?C.side+' NOW':C.side+' AREA',p:C.at,c:col,fill:col,tx:'#050505',b:1});if(yS!=null)items.push({y:yS,n:'WRONG IF '+(sell?'ABOVE':'BELOW'),p:C.bad,c:'#b0b0b0',fill:'#3a3a3d',tx:'#fff'});if(yT!=null)items.push({y:yT,n:'AIMING '+(C.aimName||''),p:C.aim,c:'#ffffff',fill:'#f4f4f4',tx:'#050505'})}
+   /* stop hunts that already happened */
+   const k=len+'|'+cs[len-1].t;if(this.swk!==k){this.swk=k;try{this.swv=Engine.sweeps(cs.slice(-260)).map(s=>Object.assign(s,{i:s.i+Math.max(0,len-260),from:s.from+Math.max(0,len-260)}))}catch(e){this.swv=[]}}
+   (this.swv||[]).slice(-4).forEach(s=>{if(s.i<this.vs||s.i>this.vs+vn)return;const bsl=s.side==='BSL',x=X(s.i),xf=X(s.from),yp=Y(s.p),yw=Y(s.wick);if(yp<padT||yp>padT+priceH)return;
+    g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([2,3]);g.beginPath();g.moveTo(xf,yp);g.lineTo(x,yp);g.stroke();g.setLineDash([]);
+    const ay=bsl?yw-9:yw+9;g.fillStyle='#f5c542';g.beginPath();if(bsl){g.moveTo(x,ay+5);g.lineTo(x-5,ay-4);g.lineTo(x+5,ay-4)}else{g.moveTo(x,ay-5);g.lineTo(x-5,ay+4);g.lineTo(x+5,ay+4)}g.closePath();g.fill();
+    g.font='700 9px Inter,system-ui';g.textAlign='center';g.textBaseline=bsl?'bottom':'top';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.85)';const tx=bsl?'STOP HUNT ↑':'STOP HUNT ↓',ty=bsl?ay-7:ay+7;g.strokeText(tx,x,ty);g.fillStyle='#f5c542';g.fillText(tx,x,ty);g.lineWidth=1});
+   /* labels: names on the line (right-aligned), prices as filled tags on the axis */
+   items.sort((a,b)=>a.y-b.y);const ay=items.map(i=>i.y);for(let i=1;i<ay.length;i++)if(ay[i]-ay[i-1]<15)ay[i]=ay[i-1]+15;
+   g.textBaseline='middle';items.forEach((it,i)=>{g.font=(it.b?'800':'700')+' 10px Inter,system-ui';g.textAlign='right';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.9)';const lb=it.n+'  '+nf(it.p,dec);g.strokeText(lb,R-8,ay[i]-8);g.fillStyle=it.c;g.fillText(lb,R-8,ay[i]-8);g.lineWidth=1;
+    });
+   /* verdict badge */
+   if(C){const col=C.side==='SELL'?'#ff4d5e':C.side==='BUY'?'#35d07f':'#555',bx=padL+10,by=padT+30;g.font='800 12px Inter,system-ui';const bw2=g.measureText(C.side).width+20;g.fillStyle=col;g.beginPath();if(g.roundRect)g.roundRect(bx,by,bw2,22,5);else g.rect(bx,by,bw2,22);g.fill();g.fillStyle=C.side==='WAIT'?'#fff':'#050505';g.textAlign='center';g.textBaseline='middle';g.fillText(C.side,bx+bw2/2,by+11);
+    if(C.side!=='WAIT'){g.font='600 11px Inter,system-ui';g.textAlign='left';g.fillStyle='#d0d0d0';g.fillText((C.live?'now ':'area ')+(C.live?nf(C.at,dec):nf(C.lo,dec)+' – '+nf(C.hi,dec)),bx+bw2+10,by+11)}}
    g.font='11px Inter,system-ui'}}
   /* signals from the server history: open signals stay drawn until TP or SL is hit; closed ones keep a result marker */
   if(!mini&&SIGS.length){SIGS.forEach(s=>{if(s.sym!==sym||!(s.entry>0))return;
@@ -729,7 +739,7 @@ class Terminal{
   try{const R=dolFor(s);if(R&&R.target){const T=R.target;rows.push(['Liquidity target',`<span class="num">${T.up?'▲':'▼'} ${T.name} ${pf(s,T.p)}</span>`])}}catch(e){}
   try{const C=callFor(s);if(C){const f=v=>`<span class="num">${pf(s,v)}</span>`;rows.push(['Call',`<b class="cl-${C.side.toLowerCase()}">${C.side}</b>`]);
    if(C.side!=='WAIT'){rows.push([C.side+(C.live?' now':' area'),C.live?f(C.at):f(C.lo)+' – '+f(C.hi)],['Wrong if '+(C.side==='SELL'?'above':'below'),f(C.bad)],['Aiming at',f(C.aim)+' <small class="mut">'+esc(C.aimName)+'</small>'])}else if(C.zone)rows.push(['Next zone',f(C.zone.p)+' <small class="mut">'+(C.zone.side==='sell'?'sell':'buy')+' · '+C.zone.tf+'</small>']);
-   const P=C.P,up=P.pools.find(q=>q.up),dn=P.pools.find(q=>!q.up);if(up)rows.push(['Stops above',f(up.p)+' <small class="mut">'+up.type+'</small>']);if(dn)rows.push(['Stops below',f(dn.p)+' <small class="mut">'+dn.type+'</small>'])}}catch(e){}
+   const P=C.P,up=P.pools.find(q=>q.up),dn=P.pools.find(q=>!q.up);if(up)rows.push(['Stops above',f(up.p)+' <small class="mut">'+up.type+'</small>']);if(dn)rows.push(['Stops below',f(dn.p)+' <small class="mut">'+dn.type+'</small>']);try{const cc=getCandles(s,this.tf),sw=cc&&cc.length>30?Engine.sweeps(cc.slice(-260)).pop():null;if(sw){const ago=Math.max(0,Math.round((cc[cc.length-1].t-sw.t)/60000/tfm(this.tf)));rows.push(['Last stop hunt',(sw.side==='BSL'?'Highs':'Lows')+' taken at '+f(sw.p)+' <small class="mut">'+ago+' candle'+(ago===1?'':'s')+' ago</small>'])}}catch(e){}}}catch(e){}
   let html=`<div class="ph"><b>MSNR read</b>${demoTag()}</div><div class="ti-h"><b>${s}</b><span class="num" data-p="${s}"></span></div><dl class="kv">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><p class="fine">${LIVE?'Calculated from '+esc(provLabel())+' candles.':'Calculated from simulated candles because no live provider is connected.'} Not a prediction or advice.</p>`;
   if(this.full){html+=`<div class="ph mt"><b>Storyline by timeframe</b></div><dl class="kv">${signalMatrix(s).map(r=>`<div><dt>${r.tf}</dt><dd>${trendPill(r.dir>0?'Bullish':r.dir<0?'Bearish':'Neutral')}</dd></div>`).join('')}</dl>`}
   box.innerHTML=html;paintQuotes()}
