@@ -238,5 +238,58 @@
     return out;
   }
 
-  return { evaluate, dol, DOL_TF, atr, msLevels, storyline, MIN_SCORE, MODES, STYLES };
+
+  /* ===== Daily plan: bias, entry zone, stop, target, liquidity pools (stop clusters) and big reversal zones =====
+     Everything here is a level where price is likely to REACT, not a prediction. */
+  const POOLS = /^(PDH|PDL|PWH|PWL|EQH|EQL|ASIA [HL]|LON [HL])$/;
+  function plan(o) {
+    const C = o.candles || {}, price = +o.price, D1 = C['1D'], H1 = C['1H'], H4 = C['4H'];
+    if (!(price > 0) || !D1 || D1.length < 8 || !H1 || H1.length < 120 || !H4 || H4.length < 60) return { ready: false };
+    const ev = evaluate(Object.assign({}, o, { style: 'day' })), dl = dol(Object.assign({}, o, { style: 'day' }));
+    const a1 = atr(H1.slice(0, -1)).pop(), a4 = atr(H4.slice(0, -1)).pop();
+    if (!(a1 > 0) || !(a4 > 0)) return { ready: false };
+    const pools = (dl ? dl.levels : []).filter(l => POOLS.test(l.type)).map(l => ({ p: l.p, type: l.type, up: l.p > price }));
+    const wk = t => { const d = new Date(t); return Math.floor((t / 864e5 + 3) / 7) + 0 * d; };
+    const dd = D1.slice(0, -1), cw = wk(D1[D1.length - 1].t), pw = dd.filter(c => wk(c.t) === cw - 1);
+    if (pw.length >= 3) {
+      const ph = Math.max(...pw.map(c => c.h)), pl = Math.min(...pw.map(c => c.l)), after = dd.filter(c => wk(c.t) === cw);
+      if (!after.some(c => c.h >= ph)) pools.push({ p: ph, type: 'PWH', up: ph > price });
+      if (!after.some(c => c.l <= pl)) pools.push({ p: pl, type: 'PWL', up: pl > price });
+    }
+    // stop pools: highs only count above price (buy stops), lows only below (sell stops); keep the nearest few each side
+    const isHi = t => /H$/.test(t) || t === 'EQH', near = pools.filter(q => (isHi(q.type) ? q.p > price : q.p < price) && Math.abs(q.p - price) <= 25 * a1).sort((x, y) => Math.abs(x.p - price) - Math.abs(y.p - price));
+    pools.length = 0;
+    for (const q of near) { if (pools.some(r => r.up === q.up && Math.abs(r.p - q.p) < 0.25 * a1)) { const r = pools.find(r => r.up === q.up && Math.abs(r.p - q.p) < 0.25 * a1); if (!r.also) r.also = []; if (r.type !== q.type && !r.also.includes(q.type)) r.also.push(q.type); continue; } if (pools.filter(r => r.up === q.up).length < 5) pools.push(q); }
+    const dayOpen = D1[D1.length - 1].o, story = storyline(H4.slice(0, -1).slice(-200)).dir, dayBias = price > dayOpen ? 1 : -1;
+    // big reversal zones: a fresh 4H or 1D MSNR level that sits on a liquidity pool of the same side
+    const rz = [];
+    for (const [tf, cs, a] of [['4H', H4, a4], ['1D', D1, atr(dd).pop()]]) {
+      if (!(a > 0)) continue;
+      for (const L of msLevels(cs.slice(0, -1).slice(-200), a)) {
+        if (!L.fresh || !L.ready || Math.abs(L.p - price) > 10 * a1) continue;
+        const pool = pools.find(q => q.up === (L.type === 'A') && (L.type === 'A') === (L.p > price) && Math.abs(q.p - L.p) <= 0.6 * a);
+        if (!pool) continue;
+        if (rz.some(r => Math.abs(r.p - L.p) < 0.5 * a)) continue;
+        rz.push({ p: L.p, lo: L.p - 0.3 * a, hi: L.p + 0.3 * a, side: L.type === 'A' ? 'sell' : 'buy', tf, pool: pool.type, big: tf === '1D' || pool.type === 'PDH' || pool.type === 'PDL' || pool.type === 'PWH' || pool.type === 'PWL' });
+      }
+    }
+    // the trade: live signal if the engine fired, otherwise the zone to wait at
+    let t;
+    if (ev.direction !== 'No Setup') {
+      const d = ev.direction === 'Long' ? 1 : -1;
+      t = { state: 'active', dir: ev.direction, d, entry: price, sl: ev.sl, tp: ev.tp, lo: price, hi: price, grade: ev.grade, why: ev.reasons };
+    } else {
+      const d = story || dayBias, want = d > 0 ? 'V' : 'A';
+      const levels = msLevels(H1.slice(0, -1).slice(-200), a1).filter(L => L.type === want && L.fresh && L.ready && (L.p - price) * d < 0 && Math.abs(L.p - price) <= 8 * a1).sort((x, y) => Math.abs(x.p - price) - Math.abs(y.p - price));
+      const L = levels[0];
+      if (L) {
+        const sl = L.p - d * 1.2 * a1, risk = Math.abs(L.p - sl), tpPool = pools.find(q => (q.p - L.p) * d > 1.5 * risk);
+        t = { state: 'wait', dir: d > 0 ? 'Long' : 'Short', d, entry: L.p, sl, tp: tpPool ? tpPool.p : L.p + d * 1.5 * risk, tpName: tpPool ? tpPool.type : '1.5R', lo: Math.min(L.p, L.p + d * 0.3 * a1), hi: Math.max(L.p, L.p + d * 0.3 * a1), why: ['Fresh ' + L.kind + ' on 1H', 'wait for the tap, then a 15m close beyond the previous candle'] };
+      } else t = { state: 'none', why: ['No fresh level in range. Nothing to do.'] };
+    }
+    if (t.state !== 'none') { t.risk = Math.abs(t.entry - t.sl); t.rr = t.risk > 0 ? +(Math.abs(t.tp - t.entry) / t.risk).toFixed(2) : 0; }
+    return { ready: true, price, atr: a1, dayOpen, dayBias, story, pools, rz: rz.sort((x, y) => Math.abs(x.p - price) - Math.abs(y.p - price)).slice(0, 4), trade: t, target: dl && dl.target };
+  }
+
+  return { evaluate, dol, plan, DOL_TF, atr, msLevels, storyline, MIN_SCORE, MODES, STYLES };
 });
