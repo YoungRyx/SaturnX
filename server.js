@@ -33,8 +33,10 @@ let OANDA_ACC = process.env.OANDA_ACCOUNT || '';
 const DEFAULT_MAP = OANDA_TOKEN ? {
   XAUUSD: ['oanda', 'XAU_USD'], NAS100: ['oanda', 'NAS100_USD'], BTCUSD: ['binance', 'BTCUSDT']
 } : {
-  XAUUSD: ['twelve', 'XAU/USD'], NAS100: ['twelve', 'NDX'], BTCUSD: ['binance', 'BTCUSDT']
+  /* gold: Binance PAXG (gold-backed token, free live feed). GOLD_FEED=twelve keeps Twelve Data. Falls back to Twelve Data if Binance is unreachable */
+  XAUUSD: process.env.GOLD_FEED === 'twelve' ? ['twelve', 'XAU/USD'] : ['binance', 'PAXGUSDT'], NAS100: ['twelve', 'NDX'], BTCUSD: ['binance', 'BTCUSDT']
 };
+const TD_FALLBACK = { XAUUSD: 'XAU/USD' };
 let MAP = DEFAULT_MAP;
 try { if (process.env.SYMBOL_MAP) MAP = JSON.parse(process.env.SYMBOL_MAP); } catch (e) { console.error('SYMBOL_MAP is not valid JSON, using defaults'); }
 const enabled = ([, [p]]) => (p === 'binance' && USE_BINANCE) || (p === 'twelve' && !!TD_KEY) || (p === 'oanda' && !!OANDA_TOKEN);
@@ -113,7 +115,7 @@ async function tdCandles(sym, tf, hi) {
   try { return await tdFetch(sym, tf, hi, 1); }
   catch (e) { if (tdAlt[sym] && !/timeout|credit|limit|minute/i.test(e.message)) { tdBad[sym] = Date.now(); return tdFetch(tdAlt[sym], tf, hi, sym === 'NDX' ? sc : 1); } throw e; }
 }
-const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' || p === 'oanda' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf) : p === 'oanda' ? oandaCandles(s, tf) : tdCandles(s, tf, FOCUS.includes(sym))).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
+const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' || p === 'oanda' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf).catch(e => { if (TD_FALLBACK[sym] && TD_KEY) return tdCandles(TD_FALLBACK[sym], tf, true); throw e; }) : p === 'oanda' ? oandaCandles(s, tf) : tdCandles(s, tf, FOCUS.includes(sym))).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
 async function quotes() {
   const out = {}, bs = Object.entries(ACTIVE_MAP).filter(([, [p]]) => p === 'binance');
   if (bs.length) {
