@@ -26,18 +26,24 @@ const BINANCE = (process.env.BINANCE_BASE || 'https://api.binance.com').replace(
 const TWELVE = (process.env.TWELVEDATA_BASE || 'https://api.twelvedata.com').replace(/\/$/, '');
 const RPM = Math.max(1, +process.env.TWELVEDATA_RPM || 8);           // free plan = 8 requests/minute
 const USE_BINANCE = process.env.DISABLE_BINANCE !== '1';
-const DEFAULT_MAP = {
+/* OANDA (free practice account) gives live gold + Nasdaq streaming-grade prices; set OANDA_TOKEN to use it instead of Twelve Data */
+const OANDA_TOKEN = process.env.OANDA_TOKEN || '';
+const OANDA = (process.env.OANDA_BASE || (process.env.OANDA_ENV === 'live' ? 'https://api-fxtrade.oanda.com' : 'https://api-fxpractice.oanda.com')).replace(/\/$/, '');
+let OANDA_ACC = process.env.OANDA_ACCOUNT || '';
+const DEFAULT_MAP = OANDA_TOKEN ? {
+  XAUUSD: ['oanda', 'XAU_USD'], NAS100: ['oanda', 'NAS100_USD'], BTCUSD: ['binance', 'BTCUSDT']
+} : {
   XAUUSD: ['twelve', 'XAU/USD'], NAS100: ['twelve', 'NDX'], BTCUSD: ['binance', 'BTCUSDT']
 };
 let MAP = DEFAULT_MAP;
 try { if (process.env.SYMBOL_MAP) MAP = JSON.parse(process.env.SYMBOL_MAP); } catch (e) { console.error('SYMBOL_MAP is not valid JSON, using defaults'); }
-const enabled = ([, [p]]) => (p === 'binance' && USE_BINANCE) || (p === 'twelve' && !!TD_KEY);
+const enabled = ([, [p]]) => (p === 'binance' && USE_BINANCE) || (p === 'twelve' && !!TD_KEY) || (p === 'oanda' && !!OANDA_TOKEN);
 const ACTIVE_MAP = Object.fromEntries(Object.entries(MAP).filter(enabled));
 const IV = { '1m': ['1m', '1min'], '5m': ['5m', '5min'], '15m': ['15m', '15min'], '30m': ['30m', '30min'], '1H': ['1h', '1h'], '4H': ['4h', '4h'], '1D': ['1d', '1day'] };
 const TD_TTL = { '1m': 30e3, '5m': 75e3, '15m': 120e3, '30m': 180e3, '1H': 300e3, '4H': 900e3, '1D': 3600e3 };
 /* the scanner only trades these pairs; their Twelve Data requests jump the queue */
 const FOCUS = (process.env.SIGNAL_SYMBOLS || 'XAUUSD,NAS100').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
-const scrub = s => String(s).split(TD_KEY || '\u0000').join('***');
+const scrub = s => String(s).split(TD_KEY || '\u0000').join('***').split(OANDA_TOKEN || '\u0000').join('***');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function getJSON(url, ms = 12000) {
@@ -73,6 +79,27 @@ async function binanceCandles(sym, tf) {
   if (!Array.isArray(j)) throw new Error('unexpected Binance response');
   return clean(j.map(k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] })));
 }
+const OG = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '30m': 'M30', '1H': 'H1', '4H': 'H4', '1D': 'D' };
+async function oandaGet(p) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+  try { const r = await fetch(OANDA + p, { headers: { Authorization: 'Bearer ' + OANDA_TOKEN }, signal: ac.signal }); if (!r.ok) throw new Error('OANDA HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function oandaAccount() {
+  if (OANDA_ACC) return OANDA_ACC;
+  const j = await oandaGet('/v3/accounts'); if (!j.accounts || !j.accounts.length) throw new Error('OANDA: no account found for this token');
+  return (OANDA_ACC = j.accounts[0].id);
+}
+async function oandaCandles(sym, tf) {
+  const j = await oandaGet(`/v3/instruments/${sym}/candles?granularity=${OG[tf]}&count=500&price=M`);
+  if (!Array.isArray(j.candles)) throw new Error('unexpected OANDA response');
+  return clean(j.candles.map(k => ({ t: Date.parse(k.time), o: +k.mid.o, h: +k.mid.h, l: +k.mid.l, c: +k.mid.c, v: +(k.volume || 0) })));
+}
+async function oandaQuotes(list) {
+  const acc = await oandaAccount(), j = await oandaGet(`/v3/accounts/${acc}/pricing?instruments=${encodeURIComponent(list.join(','))}`), out = {};
+  (j.prices || []).forEach(x => { const b = +(x.bids && x.bids[0] && x.bids[0].price), a = +(x.asks && x.asks[0] && x.asks[0].price); if (b > 0 && a > 0) out[x.instrument] = (a + b) / 2; });
+  return out;
+}
 const tdAlt = { NDX: 'QQQ', DJI: 'DIA', SPX: 'SPY' }, tdBad = {}, tdProxy = sym => !!(tdAlt[sym] && tdBad[sym] && Date.now() - tdBad[sym] < 6 * 3600e3);
 async function tdFetch(sym, tf, hi, scale) {
   const j = await tdGet(`${TWELVE}/time_series?symbol=${encodeURIComponent(sym)}&interval=${IV[tf][1]}&outputsize=500&order=ASC&timezone=UTC&apikey=${encodeURIComponent(TD_KEY)}`, hi);
@@ -86,7 +113,7 @@ async function tdCandles(sym, tf, hi) {
   try { return await tdFetch(sym, tf, hi, 1); }
   catch (e) { if (tdAlt[sym] && !/timeout|credit|limit|minute/i.test(e.message)) { tdBad[sym] = Date.now(); return tdFetch(tdAlt[sym], tf, hi, sym === 'NDX' ? sc : 1); } throw e; }
 }
-const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf) : tdCandles(s, tf, FOCUS.includes(sym))).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
+const series = (sym, tf) => { const [p, s] = ACTIVE_MAP[sym]; return cached(sym + '|' + tf, p === 'binance' || p === 'oanda' ? 3000 : TD_TTL[tf], () => (p === 'binance' ? binanceCandles(s, tf) : p === 'oanda' ? oandaCandles(s, tf) : tdCandles(s, tf, FOCUS.includes(sym))).then(a => { if (!a.length) throw new Error('no candles returned'); return a; })); };
 async function quotes() {
   const out = {}, bs = Object.entries(ACTIVE_MAP).filter(([, [p]]) => p === 'binance');
   if (bs.length) {
@@ -97,10 +124,17 @@ async function quotes() {
       bs.forEach(([k, [, s]]) => { if (m[s] > 0) out[k] = { price: m[s], t: Date.now(), src: 'binance' }; });
     } catch (e) { /* fall through to cached candles */ }
   }
+  const os = Object.entries(ACTIVE_MAP).filter(([, [p]]) => p === 'oanda');
+  if (os.length) {
+    try {
+      const m = await cached('oq', 1500, () => oandaQuotes(os.map(([, [, s]]) => s)));
+      os.forEach(([k, [, s]]) => { if (m[s] > 0) out[k] = { price: m[s], t: Date.now(), src: 'oanda' }; });
+    } catch (e) { /* fall through to cached candles */ }
+  }
   for (const k of Object.keys(ACTIVE_MAP)) {           // freshest cached candle for everything not covered above
     if (out[k]) continue; let best = null;
     for (const tf of Object.keys(IV)) { const e = cache.get(k + '|' + tf); if (e && e.data && e.data.length && (!best || e.t > best.t)) best = { t: e.t, price: e.data[e.data.length - 1].c }; }
-    if (best) out[k] = { price: best.price, t: best.t, src: ACTIVE_MAP[k][0] === 'binance' ? 'binance' : 'twelvedata' };
+    if (best) out[k] = { price: best.price, t: best.t, src: ACTIVE_MAP[k][0] === 'twelve' ? 'twelvedata' : ACTIVE_MAP[k][0] };
   }
   return out;
 }
@@ -404,7 +438,7 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/engine.js') { res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); return res.end(fs.readFileSync(path.join(__dirname, 'engine.js'))); }
     if (!u.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (limited(ip)) return send(res, 429, { error: 'rate limit' });
-    if (u.pathname === '/api/health') return send(res, 200, { live: true, providers: { binance: USE_BINANCE, twelvedata: !!TD_KEY }, symbols: Object.keys(ACTIVE_MAP), rpm: RPM, signalMode: MODE, minScore: MIN_SCORE, styles: STYLE_KEYS });
+    if (u.pathname === '/api/health') return send(res, 200, { live: true, providers: { binance: USE_BINANCE, twelvedata: !!TD_KEY && Object.values(ACTIVE_MAP).some(v => v[0] === 'twelve'), oanda: !!OANDA_TOKEN }, symbols: Object.keys(ACTIVE_MAP), rpm: RPM, signalMode: MODE, minScore: MIN_SCORE, styles: STYLE_KEYS });
     if (u.pathname === '/api/quotes') return send(res, 200, { quotes: await quotes(), t: Date.now() });
     if (u.pathname === '/api/signals') {
       const lim = Math.min(20000, Math.max(1, parseInt(u.searchParams.get('limit')) || 5000));
@@ -423,6 +457,7 @@ http.createServer(async (req, res) => {
   console.log('  Access   :', PASS ? 'password protected' : 'this computer only (set SATURN_PASS to allow other devices / hosting)');
   console.log(`SATURN live server on http://localhost:${PORT}`);
   console.log('  Binance  :', USE_BINANCE ? 'on (' + BINANCE + ')' : 'off');
+  console.log('  OANDA    :', OANDA_TOKEN ? 'on (' + OANDA + ')' : 'off (set OANDA_TOKEN for live gold + Nasdaq)');
   console.log('  TwelveData:', TD_KEY ? `on (${RPM} req/min)` : 'off (set MARKET_DATA_API_KEY for gold/forex/indices)');
   console.log('  Symbols  :', Object.keys(ACTIVE_MAP).join(', ') || 'none');
   console.log('  Signals  :', SIG_ON ? 'scanner on (' + MODE + ' mode, styles ' + SCAN_STYLES.join('/') + ', every ' + SCAN_MS / 1000 + 's, min score ' + MIN_SCORE + ', Telegram ' + (tgOn() ? 'on' : 'off') + ')' : 'off', '|', signals.length, 'stored');

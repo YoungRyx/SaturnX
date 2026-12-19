@@ -373,7 +373,7 @@ async function liveBoot(){
  bgLoadCandles(syms.filter(s=>!(CC[s+'|1H']&&CC[s+'|1H'].length>1)).sort((x,y)=>rk(BY[x])-rk(BY[y])));
  return true}
 async function bgLoadCandles(list){for(const s of list){try{await Promise.race([loadCandles(s,'1H'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),70000))]);const c=CC[s+'|1H'];if(c&&c.length>1&&Q[s]){Q[s].ref=c[Math.max(0,c.length-25)].c;Q[s].spark=c.slice(-48).map(y=>y.c);if(!(Q[s].price>0))Q[s].price=c[c.length-1].c;delete Q[s].dead}}catch(e){if(!MISSING.some(m=>m[0]===s))MISSING.push([s,e.message])}}try{paintQuotes()}catch(e){}}
-const provLabel=()=>{const p=(LIVEINFO&&LIVEINFO.providers)||{},a=[];if(p.binance)a.push('Binance');if(p.twelvedata)a.push('Twelve Data');return a.join(' + ')||'provider'};
+const provLabel=()=>{const p=(LIVEINFO&&LIVEINFO.providers)||{},a=[];if(p.binance)a.push('Binance');if(p.oanda)a.push('OANDA');if(p.twelvedata)a.push('Twelve Data');return a.join(' + ')||'provider'};
 function paintLiveBar(){const b=document.getElementById('livebar');if(!b)return;
  if(LIVE){const ok=LSTAT.ok!==false,age=LSTAT.t?Math.round((Date.now()-LSTAT.t)/1000):null;b.style.display=ok?'none':'';b.className='live '+(ok?'ok':'bad');b.innerHTML=`<i></i><span>${ok?'LIVE':'FEED INTERRUPTED · prices stale'} · ${esc(provLabel())}${ok&&age!=null?' · '+age+'s':''}</span>`;b.title=MISSING.length?'No data for: '+MISSING.map(x=>x[0]).join(', '):'All configured instruments loaded'}
  else{b.style.display='';b.className='demo';b.innerHTML=`<i></i><span>DEMO DATA${LIVE_ERR?' · live feed unavailable ('+esc(LIVE_ERR)+')':''}</span>`;b.title='Simulated prices, not real markets'}}
